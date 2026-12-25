@@ -166,9 +166,10 @@ grep -q 'claude is not signed in' "$fixture/signed-out.out"
 [[ ! -e $fixture/signed-out ]]
 
 # Install run from an npx cache must schedule a stable copy, not the cache path.
+data_home=$(cd "$fixture" && pwd -P)/data
 mkdir -p "$fixture/_npx/abc/node_modules/pulsekeeper"
 cp "$runner" "$fixture/_npx/abc/node_modules/pulsekeeper/pulsekeeper"
-XDG_DATA_HOME="$fixture/data" PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:$PATH" \
+XDG_DATA_HOME="$data_home" PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:$PATH" \
   PULSEKEEPER_NOW_EPOCH=100000 "$node_bin" "$fixture/_npx/abc/node_modules/pulsekeeper/pulsekeeper" install --start now >/dev/null
 [[ -f "$fixture/data/pulsekeeper/pulsekeeper" ]]
 grep -q "$fixture/data/pulsekeeper/pulsekeeper" "$fixture/crontab.out"
