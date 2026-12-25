@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-25
+
 - Initial public release: schedule minimal Claude Code and Codex CLI prompts on Linux, macOS, and Windows.
 - Add an interactive setup helper, agent installation guide, and credential-free scheduler tests.
 - Verify a ping prints `ok` before counting it as successful.
