@@ -1,0 +1,39 @@
+{
+  "name": "pulsekeeper",
+  "version": "1.0.1",
+  "description": "Keep Claude Code and Codex CLI subscription windows rolling with a lightweight local scheduler.",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "codex",
+    "openai-codex",
+    "cli",
+    "scheduler",
+    "cron",
+    "launchd",
+    "task-scheduler",
+    "subscription",
+    "usage-window"
+  ],
+  "homepage": "https://github.com/kpatel0170/pulsekeeper#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kpatel0170/pulsekeeper.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kpatel0170/pulsekeeper/issues"
+  },
+  "bin": {
+    "pulsekeeper": "pulsekeeper"
+  },
+  "files": [
+    "pulsekeeper"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "bash pulsekeeper.test.sh"
+  }
+}

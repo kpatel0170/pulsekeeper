@@ -1,0 +1,18 @@
+# Changelog
+
+## [Unreleased]
+
+## [1.0.1] - 2026-12-25
+
+- Use absolute links so the npm page shows the header image and links.
+
+## [1.0.0] - 2026-12-25
+
+- Initial public release: schedule minimal Claude Code and Codex CLI prompts on Linux, macOS, and Windows.
+- Add an interactive setup helper, agent installation guide, and credential-free scheduler tests.
+- Verify a ping prints `ok` before counting it as successful.
+- Add a one-line curl installer, plus README warnings and an unofficial/terms disclosure.
+- Fix the curl installer's start-time prompt, resolve CLI paths for cron, and set PATH in scheduled jobs.
+- A failed `crontab -l` no longer erases other cron jobs; a leading flag no longer runs a live ping.
+- Publish-ready npm package: `npm i -g pulsekeeper`, plus `pulsekeeper --version`.
+- `install` refuses a CLI that is not signed in, before writing any schedule. Codex model is now `gpt-6-luna`.

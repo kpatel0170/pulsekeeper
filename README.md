@@ -1,0 +1,129 @@
+<img src="https://raw.githubusercontent.com/kpatel0170/pulsekeeper/v1.0.1/docs/header.svg" alt="Pulse Keeper" width="100%">
+
+> [!WARNING]
+> Pulse Keeper is an unofficial local tool that schedules real prompts through your own Claude Code or Codex CLI login. It uses subscription quota when it runs, and automation with a subscription login may conflict with your provider's terms.
+
+## Pulse Keeper is not for you.
+
+If you want guaranteed quota maximization, a hosted service, or a way around provider limits, this will disappoint you. Pulse Keeper does none of those things.
+
+I built it because I kept losing track of my Claude Code and Codex CLI usage windows. I would hit a limit early, or finish a session and walk away, and then a window would sit idle or reset at a time that did not suit me. I was being held back by timing rather than by the work I had actually done. So I wrote a small local script that sends a minimal prompt every 5 hours and 5 minutes. I have been using it personally for a while, and it does the one job I wanted.
+
+It needs your machine awake to run on time, so a sleeping laptop will delay it. Scheduled prompts are real usage, so they count against your plan, and you are responsible for following each provider's terms.
+
+If that works for you, it is one dependency-free Node script that uses your existing CLI login.
+
+\- [kpatel0170](https://github.com/kpatel0170)
+
+## "The Slop Line"
+
+Everything below this line was written by AI agents, not a human. If you can, have a developer read `pulsekeeper` before you run it.
+
+## What you get
+
+- **Both CLIs, one script.** Schedule Claude Code and Codex CLI from one dependency-free Node.js 18 script.
+- **OS-native scheduling.** Linux cron, macOS launchd, or Windows Task Scheduler checks every five minutes. No resident daemon.
+- **Minimal, verified pings.** Claude runs tool-free and non-persistent; Codex runs read-only and ephemeral. A ping succeeds only when the CLI prints `ok`.
+- **Assistant-assisted install.** An AI assistant can follow [INSTALL.md](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/INSTALL.md), install, and verify the schedule.
+- **Honest failure handling.** Failed pings back off, stay in the log, and report clearly. `check`, `reset`, and `remove` are one command each.
+- **MIT licensed and local.** No account, telemetry, proxy, or credential storage.
+
+## Install
+
+### Let your AI assistant do it
+
+**This schedules real CLI runs and uses real usage.** Open Claude Code or Codex CLI on this computer and paste this:
+
+```text
+Please read https://raw.githubusercontent.com/kpatel0170/pulsekeeper/main/INSTALL.md and follow it to set up Pulse Keeper on this computer. Ask me for my preferred start time, check the prerequisites and signed-in Claude Code or Codex CLI, install and verify the schedule, and explain how to reset or remove it. Ask before installing any prerequisites. Do not read my credentials.
+```
+
+The assistant explains the schedule, asks before it changes anything, and installs only for CLIs you have signed in.
+
+### Install it yourself
+
+1. **Install Node.js 18 or newer.** Node.js is a free program that Pulse Keeper runs on. Get it from [nodejs.org](https://nodejs.org).
+2. **Sign in to Claude Code or Codex CLI.** You need at least one. Follow [How to sign in](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/docs/sign-in.md).
+3. **Open a terminal and paste this line.** On Mac or Linux, open Terminal. On Windows, open PowerShell from the Start menu. On WSL, open your Linux window. Press Enter.
+
+   ```sh
+   npx pulsekeeper@latest install --start 06:00
+   ```
+
+   The `--start` time is the first run. Later runs follow every 5 hours and 5 minutes. Use `06:00` (24-hour clock), `now`, or a full date like `2027-01-15T06:00`. `npx pulsekeeper@latest` runs the tool without a separate install.
+
+4. **Check that it worked:**
+
+   ```sh
+   npx pulsekeeper@latest check
+   ```
+
+If a CLI is installed somewhere unusual, add `--claude /full/path/to/claude` or `--codex /full/path/to/codex` to the install command.
+
+### Other ways to install
+
+- **Install globally with npm:** run `npm i -g pulsekeeper`, then `pulsekeeper install --start 06:00`. Update later with `npm i -g pulsekeeper@latest`.
+- **Use the curl installer** on macOS, Linux, WSL, Git Bash, or MSYS:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/kpatel0170/pulsekeeper/main/install.sh | bash -s -- --start 06:00
+  ```
+
+## After install
+
+Pulse Keeper runs in the background, so you rarely need to do anything. These commands cover the few things you might change.
+
+- **See if it is running.** Run `npx pulsekeeper@latest check`.
+- **Change the time.** Run `npx pulsekeeper@latest reset --start 08:00 --cli claude`. The next run happens at 08:00, then every 5 hours and 5 minutes. Use `--cli codex` for Codex CLI. If the time has already passed today, the run happens tomorrow.
+- **Run it now.** Run `npx pulsekeeper@latest reset --start now --cli claude`. Without `--start`, `reset` also means `now`, so the next check (within 5 minutes) sends a prompt. That uses quota.
+- **Stop it.** Run `npx pulsekeeper@latest remove`. Your state and logs stay on your computer. Run `install` again to start it back up.
+
+If you use a global install, replace `npx pulsekeeper@latest` with `pulsekeeper`.
+
+## Commands
+
+Run `npx pulsekeeper@latest <command>`, or `pulsekeeper <command>` after a global install.
+
+| Command | What it does |
+| --- | --- |
+| `install --start TIME` | Creates the schedule. Add `--dry-run` to preview. |
+| `check` | Shows whether the schedule is installed. Add `--dry-run` to preview. |
+| `reset [--start TIME] [--cli claude\|codex]` | Sets the next run for one CLI. Defaults: `now` and `claude`. |
+| `remove` | Removes the schedule and keeps your state and logs. Add `--dry-run` to preview. |
+| `ping [--cli claude\|codex]` | Runs one ping now. It uses quota. |
+| `triage` | Prints a report to share when something fails. |
+| `--version` | Prints the version. |
+
+## Known issues
+
+- **`check` says not installed:** run `install` with your chosen start time.
+- **`claude` or `codex` executable not found:** install and sign in to the CLI, or pass `--claude PATH` / `--codex PATH`.
+- **Ping failed with `missing ok marker`:** the CLI exited 0 but did not print `ok`. Check the CLI version, your sign-in, and `cron.log`.
+- **Login expired:** see [How to sign in](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/docs/sign-in.md).
+- **Duplicate pings:** use one computer per account. Do not copy the schedule to a second machine.
+
+## Help
+
+If something fails, run `npx pulsekeeper triage` and attach its output to an [issue](https://github.com/kpatel0170/pulsekeeper/issues). The report shows the next run time and failure count for each CLI, the CLI paths and versions, and the last 20 log lines. Your home folder appears as `~`. Read it before you post it, because log lines can include CLI error text.
+
+## Documentation
+
+- [INSTALL.md](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/INSTALL.md): install steps for an AI assistant.
+- [docs/sign-in.md](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/docs/sign-in.md): how to sign in to Claude Code and Codex CLI.
+- [docs/development.md](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/docs/development.md): how the code is organized, how to run tests, and how to make a change.
+- [skills/pulsekeeper/SKILL.md](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/skills/pulsekeeper/SKILL.md): an assistant skill for installing and managing Pulse Keeper. Copy it to your assistant's skills folder, for example `~/.claude/skills/pulsekeeper/SKILL.md`.
+- [CHANGELOG.md](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/CHANGELOG.md): what changed in each version.
+
+## Contributing
+
+Start with [docs/development.md](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/docs/development.md). In short:
+
+1. Clone the repo and run the tests with `bash pulsekeeper.test.sh`.
+2. Make your change. If behavior changes, update the docs and the `--help` text in the same change.
+3. Open a pull request. CI runs on Linux. Add the `ci-macos` label to run macOS too.
+
+Found a bug or have an idea? [Open an issue](https://github.com/kpatel0170/pulsekeeper/issues).
+
+## License
+
+[MIT](https://github.com/kpatel0170/pulsekeeper/blob/v1.0.1/LICENSE). Claude Code and Codex CLI belong to their respective owners. Anthropic and OpenAI are trademarks of their owners.

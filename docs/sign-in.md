@@ -1,0 +1,29 @@
+# Sign in to Claude Code or Codex CLI
+
+Pulse Keeper uses the login you already have for Claude Code or Codex CLI. You sign in once, in your own terminal. Pulse Keeper never asks for your password and never stores it.
+
+You need at least one of these signed in:
+
+| CLI | Sign in | Check that you are signed in |
+| --- | --- | --- |
+| Claude Code | `claude auth login` | `claude auth status` |
+| Codex CLI | `codex login` | `codex login status` |
+
+## How to sign in
+
+1. Open your terminal. On macOS, open Terminal. On Windows, open PowerShell. On Linux, open your usual terminal.
+2. Run the sign-in command from the table. A browser window opens. Sign in with your account.
+3. Run the check command from the table. It should say you are signed in.
+
+If the check says you are not signed in, run the sign-in command again.
+
+## Use it with Pulse Keeper
+
+Pulse Keeper checks your login when you install it. If you are not signed in, the install stops and tells you which command to run.
+
+Logins can expire. If a scheduled run fails with a sign-in or token error, sign in again with the same command. Pulse Keeper does not refresh your login for you.
+
+## Rules to keep
+
+- Do not share your login, token, or the files the CLI writes when you sign in.
+- Let your AI assistant check your sign-in status, but sign in yourself. An assistant should not sign in for you.
