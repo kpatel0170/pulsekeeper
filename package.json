@@ -1,6 +1,6 @@
 {
   "name": "pulsekeeper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Keep Claude Code and Codex CLI subscription windows rolling with a lightweight local scheduler.",
   "license": "MIT",
   "keywords": [

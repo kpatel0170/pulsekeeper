@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
+- Use absolute links so the npm page shows the header image and links.
+
 ## [1.0.0] - 2026-12-25
 
 - Initial public release: schedule minimal Claude Code and Codex CLI prompts on Linux, macOS, and Windows.
