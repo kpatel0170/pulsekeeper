@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-const { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } = require('node:fs');
+const { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
-const { delimiter, dirname, join, resolve } = require('node:path');
+const { delimiter, dirname, join, resolve, sep } = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const env = process.env;
@@ -12,12 +12,18 @@ const state = env.PULSEKEEPER_STATE_DIR || env.CLAUDE_WINDOW_STATE_DIR || (win
   ? join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'agent-scripts', 'pulsekeeper')
   : join(env.XDG_STATE_HOME || join(home, '.local', 'state'), 'pulsekeeper'));
 const work = env.PULSEKEEPER_WORK_DIR || env.CLAUDE_WINDOW_WORK_DIR || join(state, 'work');
-const script = __filename;
+// npx runs from a cache that can be cleared, so scheduled jobs use the same stable copy install.sh writes.
+const stableScript = join(win ? (env.LOCALAPPDATA || join(home, 'AppData', 'Local')) : (env.XDG_DATA_HOME || join(home, '.local', 'share')), 'pulsekeeper', 'pulsekeeper');
+const fromNpxCache = __filename.includes(`${sep}_npx${sep}`);
+const script = fromNpxCache ? stableScript : __filename;
+const version = '1.0.0'; // Keep in sync with package.json; the test suite checks it.
 const task = 'pulsekeeper';
 const begin = '# BEGIN pulsekeeper';
 const end = '# END pulsekeeper';
 const args = process.argv.slice(2);
-const command = args[0] && !args[0].startsWith('-') ? args[0] : 'ping';
+const commands = ['install', 'check', 'remove', 'reset', 'ping', 'triage'];
+// A known command wins anywhere in argv, so a leading flag can never fall through to a live ping.
+const command = args.length === 0 ? 'ping' : args.find((arg) => commands.includes(arg)) ?? args.find((arg) => !arg.startsWith('-')) ?? '';
 const dryRun = args.includes('--dry-run');
 const die = (message) => { console.error(`pulsekeeper: ${message}`); process.exit(1); };
 const value = (name) => {
@@ -49,7 +55,7 @@ function binFor(name) {
 
 function pingArgv(name) {
   if (name === 'codex') return ['exec', '--skip-git-repo-check', '--ephemeral', '-s', 'read-only',
-    '-m', 'gpt-5.6-sol', '-c', 'model_reasoning_effort="low"', 'Respond exactly with: ok'];
+    '-m', 'gpt-6-luna', '-c', 'model_reasoning_effort="low"', 'Respond exactly with: ok'];
   return ['-p', '--model', 'haiku', '--effort', 'low', '--safe-mode', '--tools', '',
     '--no-session-persistence', '--system-prompt', 'Respond exactly with: ok', 'ping'];
 }
@@ -81,8 +87,10 @@ function runPing(bin, timeout) {
   const fd = openSync(output, 'w');
   try {
     const result = run(bin, pingArgv(cli), { cwd: work, stdio: ['ignore', fd, fd], timeout: timeout || undefined });
-    const reason = readFileSync(output, 'utf8').trim().split('\n').at(-1).slice(0, 200);
-    return { ...result, reason };
+    const lines = readFileSync(output, 'utf8').trim().split('\n').filter(Boolean);
+    const last = (lines.at(-1) || '').trim();
+    const ok = result.status === 0 && last.toLowerCase() === 'ok';
+    return { ...result, ok, reason: ok ? '' : (last || result.error?.code || 'no output').slice(0, 200) };
   } finally { closeSync(fd); }
 }
 
@@ -129,7 +137,7 @@ function ping() {
     if (now < next) return;
     const result = runPing(bin, timeout);
     const counter = failuresFile(cli);
-    if (result.status === 0) {
+    if (result.ok) {
       while (next <= now) next += interval;
       rmSync(counter, { force: true });
     } else {
@@ -139,9 +147,17 @@ function ping() {
       writeFileSync(counter, `${failures}\n`);
     }
     writeFileSync(stateFile, `${next}\n`);
-    log(result.status === 0 ? `ok; next epoch ${next}` : `failed (${result.status ?? result.error?.code ?? 'error'}); retry epoch ${next}${result.reason ? `; ${result.reason}` : ''}`);
-    process.exitCode = result.status === 0 ? 0 : (result.status || 1);
+    const failure = result.status === 0 ? 'missing ok marker' : (result.status ?? result.error?.code ?? 'error');
+    log(result.ok ? `ok; next epoch ${next}` : `failed (${failure}); retry epoch ${next}${result.reason ? `; ${result.reason}` : ''}`);
+    process.exitCode = result.ok ? 0 : (result.status || 1);
   } finally { rmSync(lock, { recursive: true, force: true }); }
+}
+
+// Checks for a stored login. A token that has expired after sign-in only shows up on the first ping.
+function signedIn(name, bin) {
+  if (name === 'codex') return run(bin, ['login', 'status']).status === 0;
+  const result = run(bin, ['auth', 'status', '--json']);
+  try { return result.status === 0 && JSON.parse(result.stdout).loggedIn === true; } catch { return false; }
 }
 
 function scheduler(action) {
@@ -152,6 +168,8 @@ function scheduler(action) {
   const names = action === 'remove' ? ['claude', 'codex'] : explicitlySelected.length ? explicitlySelected : ['claude', 'codex'].filter((name) => bins[name]);
   for (const name of names) if (!bins[name] && action !== 'remove') die(`${name} executable not found; pass --${name} PATH or set ${name === 'codex' ? 'CODEX_BIN' : 'CLAUDE_BIN'}`);
   if (action !== 'remove' && !names.length) die('no supported CLI executable found; install Claude Code or Codex CLI, or pass --claude PATH / --codex PATH');
+  if (action === 'install') for (const name of names) if (!signedIn(name, bins[name])) die(`${name} is not signed in; run \`${name === 'codex' ? 'codex login' : 'claude auth login'}\`, then install again`);
+  if (action === 'install' && fromNpxCache && !dryRun) { mkdirSync(dirname(stableScript), { recursive: true }); copyFileSync(__filename, stableScript); }
   if (action === 'install' && !dryRun) for (const name of names) reset(value(`--${name}-start`) || start, name);
   if (action === 'check' && dryRun) return console.log(`Would check Pulse Keeper schedules for ${names.join(', ')} on ${platform}`);
   const node = process.execPath;
@@ -161,14 +179,20 @@ function scheduler(action) {
   if (platform === 'linux') {
     const current = run('crontab', ['-l']);
     if (current.error && current.error.code === 'ENOENT' && !dryRun) die('crontab is required');
+    if (current.status !== 0 && !current.error && !/no crontab/.test(current.stderr)) die(current.stderr.trim() || 'crontab read failed');
     const stripped = stripAll(current.stdout || '');
     const lines = {
-      claude: `*/5 * * * * CLAUDE_BIN=${quote(bins.claude)} ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
-      codex: `*/5 * * * * CODEX_BIN=${quote(bins.codex)} PULSEKEEPER_CLI=codex ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
+      claude: `*/5 * * * * PATH=${quote(env.PATH || '')} CLAUDE_BIN=${quote(bins.claude)} ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
+      codex: `*/5 * * * * PATH=${quote(env.PATH || '')} CODEX_BIN=${quote(bins.codex)} PULSEKEEPER_CLI=codex ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
     };
     const blocks = names.filter((name) => bins[name]).map((name) => `${markerFor(name)}\n${lines[name]}\n${endFor(name)}`);
     if (action === 'check') {
-      const missing = names.filter((name) => !(current.stdout || '').includes(`${markerFor(name)}\n${lines[name]}\n${endFor(name)}`));
+      // Matches the block's script path, not the whole line, which embeds the PATH from install time.
+      const installedFor = (name) => {
+        const text = current.stdout || ''; const from = text.indexOf(`${markerFor(name)}\n`);
+        return from >= 0 && text.slice(from, text.indexOf(endFor(name), from)).includes(`${quote(script)} ping`);
+      };
+      const missing = names.filter((name) => !installedFor(name));
       if (missing.length) die(`not installed for ${missing.join(', ')}; run ${script} install`);
       return console.log(`Pulse Keeper cron installed (${names.join(', ')})`);
     }
@@ -184,10 +208,10 @@ function scheduler(action) {
       const progArgs = name === 'codex'
         ? `<string>${xml(node)}</string><string>${xml(script)}</string><string>ping</string><string>--cli</string><string>codex</string><string>--codex</string><string>${xml(bins.codex)}</string>`
         : `<string>${xml(node)}</string><string>${xml(script)}</string><string>ping</string><string>--claude</string><string>${xml(bins.claude)}</string>`;
-      plists[name] = { path: plist, body: `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>${label}</string>\n<key>ProgramArguments</key><array>${progArgs}</array>\n<key>EnvironmentVariables</key><dict><key>CLAUDE_WINDOW_STATE_DIR</key><string>${xml(state)}</string><key>CLAUDE_WINDOW_WORK_DIR</key><string>${xml(work)}</string></dict>\n<key>RunAtLoad</key><true/><key>StartInterval</key><integer>300</integer>\n<key>StandardOutPath</key><string>/dev/null</string><key>StandardErrorPath</key><string>${xml(logFile)}</string>\n</dict></plist>\n` };
+      plists[name] = { path: plist, body: `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>${label}</string>\n<key>ProgramArguments</key><array>${progArgs}</array>\n<key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(env.PATH || '')}</string><key>CLAUDE_WINDOW_STATE_DIR</key><string>${xml(state)}</string><key>CLAUDE_WINDOW_WORK_DIR</key><string>${xml(work)}</string></dict>\n<key>RunAtLoad</key><true/><key>StartInterval</key><integer>300</integer>\n<key>StandardOutPath</key><string>/dev/null</string><key>StandardErrorPath</key><string>${xml(logFile)}</string>\n</dict></plist>\n` };
     }
     if (action === 'check') {
-      const missing = names.filter((name) => !(existsSync(plists[name].path) && readFileSync(plists[name].path, 'utf8') === plists[name].body));
+      const missing = names.filter((name) => !(existsSync(plists[name].path) && readFileSync(plists[name].path, 'utf8').includes(`<string>${xml(script)}</string>`)));
       if (missing.length) die(`not installed for ${missing.join(', ')}; run ${script} install`);
       return console.log(`Pulse Keeper LaunchAgents installed (${names.join(', ')})`);
     }
@@ -218,14 +242,36 @@ function scheduler(action) {
     mkdirSync(state, { recursive: true });
     for (const name of names) {
       const argv = action === 'remove' ? ['/Delete', '/F', '/TN', taskFor(name)] : ['/Create', '/F', '/TN', taskFor(name), '/SC', 'MINUTE', '/MO', '5', '/TR', taskCommand(name)];
-      const result = run('schtasks', argv, { stdio: 'inherit' }); if (result.status) die('Task Scheduler update failed');
+      const result = run('schtasks', argv, { stdio: 'inherit' }); if (result.status && action !== 'remove') die('Task Scheduler update failed');
     }
   } else die(`unsupported platform: ${platform}`);
   console.log(`${action === 'remove' ? 'removed' : 'installed'} Pulse Keeper scheduler (${names.join(', ') || 'both identifiers'}); state and logs: ${state}`);
 }
 
-if (args.includes('-h') || args.includes('--help')) console.log(`Pulse Keeper keeps Claude Code and Codex CLI active with a safe, non-persistent prompt.\n\nUsage: node pulsekeeper install --start TIME [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper check [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper reset [--start TIME] [--cli claude|codex]\n       node pulsekeeper remove [--dry-run]\n       node pulsekeeper ping [--cli claude|codex]\n\nTIME is now, local HH:MM, or an ISO timestamp. Each selected CLI runs every 5h5m.\nThe scheduler checks every 5 minutes; failures retry with backoff and are logged.\nExecutables can also be set with CLAUDE_BIN and CODEX_BIN.`);
+// Prints a redacted status report for pasting into an issue.
+function triage() {
+  const redact = (text) => text.split(home).join('~');
+  console.log(`platform: ${platform}\nnode: ${process.version}\nstate: ${redact(state)}`);
+  for (const name of ['claude', 'codex']) {
+    const bin = binFor(name);
+    const version = bin ? (run(bin, ['--version'], { timeout: 10000 }).stdout || '').trim() : '';
+    console.log(`${name}: ${bin ? `${redact(bin)} ${version}` : 'not found'}`);
+    const scheduleFile = join(state, name === 'codex' ? 'next-run.codex.epoch' : 'next-run.epoch');
+    const epoch = existsSync(scheduleFile) ? Number(readFileSync(scheduleFile, 'utf8').trim()) : NaN;
+    const failures = existsSync(failuresFile(name)) ? readFileSync(failuresFile(name), 'utf8').trim() : '0';
+    console.log(`  next run: ${Number.isSafeInteger(epoch) ? new Date(epoch * 1000).toISOString() : 'not set'}; consecutive failures: ${failures}`);
+  }
+  const logFile = join(state, 'cron.log');
+  const lines = existsSync(logFile) ? readFileSync(logFile, 'utf8').trimEnd().split('\n').slice(-20) : [];
+  console.log(`recent log (${lines.length} lines):`);
+  for (const line of lines) console.log(`  ${redact(line)}`);
+  console.log('Review before posting: log lines can contain CLI error text.');
+}
+
+if (args.includes('--version')) console.log(`pulsekeeper ${version}`);
+else if (args.includes('-h') || args.includes('--help')) console.log(`Pulse Keeper keeps Claude Code and Codex CLI active with a safe, non-persistent prompt.\n\nUsage: node pulsekeeper install --start TIME [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper check [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper reset [--start TIME] [--cli claude|codex]\n       node pulsekeeper remove [--dry-run]\n       node pulsekeeper ping [--cli claude|codex]\n       node pulsekeeper triage\n\nTIME is now, local HH:MM, or an ISO timestamp. Each selected CLI runs every 5h5m.\nThe scheduler checks every 5 minutes; failures retry with backoff and are logged.\nExecutables can also be set with CLAUDE_BIN and CODEX_BIN.`);
 else if (command === 'ping') ping();
+else if (command === 'triage') triage();
 else if (command === 'reset') reset(value('--start') || env.CLAUDE_WINDOW_START || 'now');
 else if (['install', 'check', 'remove'].includes(command)) scheduler(command);
 else die(`unknown command: ${command}`);

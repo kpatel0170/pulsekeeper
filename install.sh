@@ -21,22 +21,36 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.v
 fi
 if [ -n "$claude" ]; then
   if ! command -v "$claude" >/dev/null 2>&1; then printf 'Claude executable not found: %s\n' "$claude" >&2; exit 1; fi
+  claude=$(command -v "$claude")
 elif command -v claude >/dev/null 2>&1; then claude=$(command -v claude); fi
 if [ -n "$codex" ]; then
   if ! command -v "$codex" >/dev/null 2>&1; then printf 'Codex executable not found: %s\n' "$codex" >&2; exit 1; fi
+  codex=$(command -v "$codex")
 elif command -v codex >/dev/null 2>&1; then codex=$(command -v codex); fi
 if [ -z "$claude" ] && [ -z "$codex" ]; then
   printf '%s\n' 'Install and sign in to Claude Code or Codex CLI first, then run this helper again.' >&2; exit 1
 fi
 if [ -z "$start" ]; then
   printf 'Start time (now, local HH:MM, or future ISO timestamp): '
-  read -r start
+  if ! read -r start </dev/tty; then printf '%s\n' 'No terminal to ask for a start time; pass --start TIME.' >&2; exit 1; fi
   if [ -z "$start" ]; then printf '%s\n' 'A start time is required.' >&2; exit 1; fi
 fi
 source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 dest_dir=${XDG_DATA_HOME:-$HOME/.local/share}/pulsekeeper
 mkdir -p "$dest_dir"
-if [ "$source_dir/pulsekeeper" != "$dest_dir/pulsekeeper" ]; then cp "$source_dir/pulsekeeper" "$dest_dir/pulsekeeper"; fi
+if [ -f "$0" ] && [ -f "$source_dir/pulsekeeper" ]; then
+  if [ "$source_dir/pulsekeeper" != "$dest_dir/pulsekeeper" ]; then cp "$source_dir/pulsekeeper" "$dest_dir/pulsekeeper.new"; fi
+else
+  url=https://raw.githubusercontent.com/kpatel0170/pulsekeeper/main/pulsekeeper
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$url" -o "$dest_dir/pulsekeeper.new"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$dest_dir/pulsekeeper.new" "$url"
+  else
+    printf '%s\n' 'curl or wget is required to download Pulse Keeper.' >&2; exit 1
+  fi
+fi
+[ -f "$dest_dir/pulsekeeper.new" ] && mv "$dest_dir/pulsekeeper.new" "$dest_dir/pulsekeeper"
 chmod +x "$dest_dir/pulsekeeper"
 script=$dest_dir/pulsekeeper
 # Native Windows Node needs Windows paths when invoked from Git Bash or MSYS.
