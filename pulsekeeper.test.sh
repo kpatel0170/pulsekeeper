@@ -173,7 +173,7 @@ XDG_DATA_HOME="$fixture/data" PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="
 [[ -f "$fixture/data/pulsekeeper/pulsekeeper" ]]
 grep -q "$fixture/data/pulsekeeper/pulsekeeper" "$fixture/crontab.out"
 ! grep -q '_npx' "$fixture/crontab.out"
-PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:/usr/bin:/bin" node "$fixture/data/pulsekeeper/pulsekeeper" check >/dev/null
+PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:/usr/bin:/bin" "$node_bin" "$fixture/data/pulsekeeper/pulsekeeper" check >/dev/null
 
 # A leading flag must not fall through to a live ping.
 PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/flag-first" CLAUDE_BIN="$fixture/claude" PATH="$fixture:$PATH" "$node_bin" "$runner" --dry-run install --start now | grep -q 'ping'
