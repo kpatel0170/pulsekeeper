@@ -171,10 +171,10 @@ mkdir -p "$fixture/_npx/abc/node_modules/pulsekeeper"
 cp "$runner" "$fixture/_npx/abc/node_modules/pulsekeeper/pulsekeeper"
 XDG_DATA_HOME="$data_home" PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:$PATH" \
   PULSEKEEPER_NOW_EPOCH=100000 "$node_bin" "$fixture/_npx/abc/node_modules/pulsekeeper/pulsekeeper" install --start now >/dev/null
-[[ -f "$fixture/data/pulsekeeper/pulsekeeper" ]]
-grep -q "$fixture/data/pulsekeeper/pulsekeeper" "$fixture/crontab.out"
+[[ -f "$data_home/pulsekeeper/pulsekeeper" ]]
+grep -q "$data_home/pulsekeeper/pulsekeeper" "$fixture/crontab.out"
 ! grep -q '_npx' "$fixture/crontab.out"
-PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:/usr/bin:/bin" "$node_bin" "$fixture/data/pulsekeeper/pulsekeeper" check >/dev/null
+PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:/usr/bin:/bin" "$node_bin" "$data_home/pulsekeeper/pulsekeeper" check >/dev/null
 
 # A leading flag must not fall through to a live ping.
 PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/flag-first" CLAUDE_BIN="$fixture/claude" PATH="$fixture:$PATH" "$node_bin" "$runner" --dry-run install --start now | grep -q 'ping'
