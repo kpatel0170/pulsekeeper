@@ -24,10 +24,11 @@ Pulse Keeper keeps Claude Code and Codex CLI subscription windows active with sc
 - `reset()` sets a CLI's next run and clears its failure count.
 - `scheduler(action)` manages schedules, with one branch each for Linux cron, macOS launchd, and Windows Task Scheduler.
 - `signedIn()` checks CLI login status.
+- `problemsFor()` lists why an installed macOS or Linux schedule is not working, for `check`.
 - `triage()` prints diagnostic information.
 - `log()` appends to `cron.log`. When the file exceeds 1 MB, it keeps the newest 200 kB before appending.
 
-The script uses a lock directory for each CLI to prevent overlapping state updates. It stores next-run times in `next-run.epoch` and `next-run.codex.epoch`, failure counters in `failures` and `failures.codex`, and the daily start time in `start-time` and `start-time.codex`. A run whose window would still be open at the start time waits for the start time. A run more than one check (5 minutes) late is tested again before it pings. Commands are dispatched at the bottom of the file.
+The script uses a lock directory for each CLI to prevent overlapping state updates. It stores next-run times in `next-run.epoch` and `next-run.codex.epoch`, failure counters in `failures` and `failures.codex`, the daily start time in `start-time` and `start-time.codex`, and the last scheduler run in `last-run` and `last-run.codex`. A run whose window would still be open at the start time waits for the start time. A run more than one check (5 minutes) late is tested again before it pings. Commands are dispatched at the bottom of the file.
 
 This diagram shows how the `command` value is routed to each handler.
 

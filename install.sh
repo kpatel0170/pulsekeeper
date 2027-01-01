@@ -17,7 +17,8 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
-  printf '%s\n' 'Node.js 18 or later is required. Install it, then run this helper again.' >&2; exit 1
+  printf 'Pulse Keeper needs Node.js 18 or newer. Found: %s.\n' "$(node --version 2>/dev/null || echo none)" >&2
+  printf '%s\n' 'Get it from https://nodejs.org, open a new terminal, then run this again.' >&2; exit 1
 fi
 if [ -n "$claude" ]; then
   if ! command -v "$claude" >/dev/null 2>&1; then printf 'Claude executable not found: %s\n' "$claude" >&2; exit 1; fi
@@ -28,7 +29,9 @@ if [ -n "$codex" ]; then
   codex=$(command -v "$codex")
 elif command -v codex >/dev/null 2>&1; then codex=$(command -v codex); fi
 if [ -z "$claude" ] && [ -z "$codex" ]; then
-  printf '%s\n' 'Install and sign in to Claude Code or Codex CLI first, then run this helper again.' >&2; exit 1
+  printf '%s\n' 'Neither the claude nor the codex command was found. The Claude desktop app does not include it.' \
+    'Install and sign in to one, open a new terminal, then run this again:' \
+    'https://code.claude.com/docs/en/quickstart or https://github.com/openai/codex' >&2; exit 1
 fi
 if [ -z "$start" ]; then
   printf 'Start time (now, local HH:MM, or future ISO timestamp): '
@@ -77,4 +80,5 @@ for name in claude codex; do
     printf 'Reset codex: node "%s" reset --start TIME --cli codex\n' "$script"
   fi
 done
+printf 'Check it still works: node "%s" check\n' "$script"
 printf 'Remove: node "%s" remove\n' "$script"

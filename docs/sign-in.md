@@ -2,7 +2,7 @@
 
 Pulse Keeper uses the login you already have for Claude Code or Codex CLI. You sign in once, in your own terminal. Pulse Keeper never asks for your password and never stores it.
 
-You need at least one of these signed in:
+You need at least one of these installed and signed in. Install from [Claude Code](https://code.claude.com/docs/en/quickstart) or [Codex CLI](https://github.com/openai/codex). The Claude desktop app does not add the `claude` command.
 
 | CLI | Sign in | Check that you are signed in |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ If the check says you are not signed in, run the sign-in command again.
 
 Pulse Keeper checks your login when you install it. If you are not signed in, the install stops and tells you which command to run.
 
-Logins can expire. If a scheduled run fails with a sign-in or token error, sign in again with the same command. Pulse Keeper does not refresh your login for you.
+Logins can expire, and nothing alerts you. Run `npx pulsekeeper@latest check` now and then. If it reports a sign-in or token error, sign in again with the same command. Pulse Keeper does not refresh your login for you.
 
 ## Rules to keep
 

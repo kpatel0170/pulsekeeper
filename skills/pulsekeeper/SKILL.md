@@ -54,6 +54,9 @@ The log file is `cron.log`.
 | --- | --- |
 | `install` says a CLI is not signed in | The person signs in with the command it names, then you retry `install`. |
 | `check` says not installed | Run `install` with the start time the person chose. |
+| `check` says a file no longer exists | An upgrade moved Node or the CLI. Run `install` again with the start time the person chose. |
+| `check` says the schedule has not run | Wait 5 minutes after wake and retry. On Linux, check cron is running. WSL stops when its last window closes. |
+| `check` says macOS is not running the schedule | The person allows it in System Settings > General > Login Items, then you run `install` again. |
 | `executable not found` | Install the CLI, or pass `--claude /full/path` or `--codex /full/path`. |
 | Log shows `missing ok marker` | The CLI exited 0 without printing `ok`. Check the CLI version and sign-in, then run `triage`. |
 | Log shows a sign-in or token error after install | The person signs in again with the same command. You never refresh or store logins. |

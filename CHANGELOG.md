@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- On macOS and Linux, `check` now fails when the schedule is installed but not working: signed out, failed pings, a moved Node or CLI, a stopped scheduler, or a schedule macOS has not loaded. Run `install` again once to record scheduler runs.
+- `check` no longer fails for a CLI you left out of the schedule on purpose.
+- With Homebrew, `brew upgrade` of Node no longer breaks the schedule. Run `install` again once.
+- `install` says the computer must be awake, and `--start 6:00` works.
+- Clearer messages when Node or a CLI is missing.
+
 ## [1.1.0] - 2026-12-31
 
 - On Linux, `install` no longer fails with `command too long` when your `PATH` is long.

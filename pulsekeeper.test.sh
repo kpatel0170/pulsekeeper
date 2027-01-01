@@ -160,7 +160,7 @@ PATH="$fixture:$PATH" CLAUDE_BIN="$fixture/claude" CODEX_BIN="$fixture/codex" \
 [[ $(<"$state_dir/next-run.codex.epoch") -eq 117000 ]]
 grep -q 'BEGIN pulsekeeper$' "$fixture/crontab.out"
 grep -q 'BEGIN pulsekeeper-codex' "$fixture/crontab.out"
-PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$state_dir" CLAUDE_BIN="$fixture/claude" CODEX_BIN="$fixture/codex" PATH="$fixture:$PATH" node "$runner" check >/dev/null
+PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$state_dir" CLAUDE_BIN="$fixture/claude" CODEX_BIN="$fixture/codex" PATH="$fixture:$PATH" PULSEKEEPER_NOW_EPOCH=100000 node "$runner" check >/dev/null
 PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$state_dir" PATH="$fixture:$PATH" node "$runner" remove >/dev/null
 
 for mode in claude codex; do
@@ -233,7 +233,51 @@ XDG_DATA_HOME="$data_home" PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fi
 [[ -f "$data_home/pulsekeeper/pulsekeeper" ]]
 grep -q "$data_home/pulsekeeper/pulsekeeper" "$fixture/crontab.out"
 ! grep -q '_npx' "$fixture/crontab.out"
-PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" CLAUDE_BIN="$fixture/claude" PATH="$fixture:/usr/bin:/bin" "$node_bin" "$data_home/pulsekeeper/pulsekeeper" check >/dev/null
+PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/npx-state" PULSEKEEPER_NOW_EPOCH=100000 CLAUDE_BIN="$fixture/claude" PATH="$fixture:/usr/bin:/bin" "$node_bin" "$data_home/pulsekeeper/pulsekeeper" check >/dev/null
+
+# check must fail when a schedule is installed but no longer does anything.
+health=$fixture/health
+cp "$fixture/claude" "$fixture/health-claude"
+: >"$PULSEKEEPER_TEST_CRONTAB_IN"
+health_cli() {
+  env PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$health" PATH="$fixture:$PATH" \
+    PULSEKEEPER_NOW_EPOCH="$1" "$node_bin" "$runner" "${@:2}" 2>&1
+}
+[[ $(health_cli 100000 check || true) == *'not installed; run'* ]]
+health_cli 100000 install --start now --claude "$fixture/health-claude" >/dev/null
+# Codex is on PATH but was left out on purpose.
+output=$(health_cli 100600 check)
+[[ $output == *'cron installed (claude)'* && $output == *'codex is on this computer but not scheduled'* ]]
+[[ $(health_cli 103600 check || true) == *'has not run for 60 minutes'* ]]
+[[ $(PULSEKEEPER_TEST_LOGGED_OUT=1 health_cli 100000 check || true) == *'not signed in. Run `claude auth login`'* ]]
+echo 2 >"$health/failures"
+echo '2027-01-01T00:00:00.000Z pulsekeeper claude failed (1); retry epoch 5; OAuth token has expired' >"$health/cron.log"
+[[ $(health_cli 100000 check || true) == *'the last 2 ping(s) failed (OAuth token has expired)'* ]]
+rm "$health/failures" "$fixture/health-claude"
+[[ $(health_cli 100000 check || true) == *'health-claude no longer exists'* ]]
+
+# On macOS, a schedule file that launchd has not loaded is reported.
+printf '#!/bin/sh\n[ "$1" != print ] || exit "${PULSEKEEPER_TEST_UNLOADED:-0}"\n' >"$fixture/launchctl"
+chmod +x "$fixture/launchctl"
+mac_cli() {
+  env HOME="$fixture/mac-home" PULSEKEEPER_PLATFORM=darwin PULSEKEEPER_STATE_DIR="$fixture/mac-state" PATH="$fixture:$PATH" \
+    CLAUDE_BIN="$fixture/claude" "$node_bin" "$runner" "$@" 2>&1
+}
+mac_cli install --start now >/dev/null
+[[ $(mac_cli check) == *'LaunchAgents installed (claude)'* ]]
+[[ $(PULSEKEEPER_TEST_UNLOADED=113 mac_cli check || true) == *'macOS is not running the schedule'* ]]
+
+# A Homebrew Node is scheduled by its `opt` link, which survives upgrades.
+brew=$fixture/brew
+mkdir -p "$brew/opt/node/bin"
+touch "$brew/opt/node/bin/node"
+printf "Object.defineProperty(process, 'execPath', { value: '%s' });\n" "$brew/Cellar/node/26.0.0/bin/node" >"$fixture/brew-node.js"
+output=$(PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/brew-state" CLAUDE_BIN="$fixture/claude" "$node_bin" --require "$fixture/brew-node.js" "$runner" install --start now --dry-run)
+[[ $output == *"'$brew/opt/node/bin/node'"* ]]
+
+# A start time typed without the leading zero is accepted.
+PULSEKEEPER_STATE_DIR="$fixture/short-time" "$node_bin" "$runner" reset --start 6:00 >/dev/null
+[[ $(<"$fixture/short-time/start-time") == 06:00 ]]
 
 # A leading flag must not fall through to a live ping.
 PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/flag-first" CLAUDE_BIN="$fixture/claude" PATH="$fixture:$PATH" "$node_bin" "$runner" --dry-run install --start now | grep -q 'ping'
