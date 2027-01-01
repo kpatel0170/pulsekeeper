@@ -44,7 +44,7 @@ The assistant explains the schedule, asks before it changes anything, and instal
 
 1. **Install Node.js 18 or newer.** Node.js is a free program that Pulse Keeper runs on. Get it from [nodejs.org](https://nodejs.org), then open a new terminal.
 2. **Install and sign in to Claude Code or Codex CLI.** You need at least one, as a terminal command. The Claude desktop app does not add the `claude` command. Install from [Claude Code](https://code.claude.com/docs/en/quickstart) or [Codex CLI](https://github.com/openai/codex), then follow [How to sign in](https://github.com/kpatel0170/pulsekeeper/blob/v1.1.0/docs/sign-in.md).
-3. **Open a terminal and paste this line.** On Mac or Linux, open Terminal. On Windows, open PowerShell from the Start menu. On WSL, open your Linux window. Press Enter.
+3. **Open a terminal and paste this line.** On Mac or Linux, open Terminal. On Windows, open Command Prompt from the Start menu (PowerShell blocks `npx` by default). On WSL, open your Linux window. Press Enter.
 
    ```sh
    npx pulsekeeper@latest install --start 06:00
@@ -84,6 +84,7 @@ With `--start 06:00`, pings go out at 06:00, 11:05, 16:10 and 21:15, then 06:00 
 
 - Each run is 5 hours and 5 minutes after the last successful one. A run whose window would still be open at the start time waits for the start time.
 - A computer that was asleep or off runs the missed ping when it wakes, and counts from then. It skips that ping if its window would still be open at the start time.
+- On Windows, pings run only while you are signed in to your account.
 - A failed ping retries after 1 hour, then 2, then 4, up to 5 hours and 5 minutes. The start time rule still applies.
 - If a window is already open at the start time, for example after late-night work, that ping changes nothing. The schedule lines up again the next day.
 - The gain is mostly an earlier first reset. While you keep working after a reset, your own next message starts the next window.
@@ -94,7 +95,7 @@ With `--start 06:00`, pings go out at 06:00, 11:05, 16:10 and 21:15, then 06:00 
 
 Pulse Keeper runs in the background, so you rarely need to do anything. These commands cover the few things you might change.
 
-- **See if it still works.** Run `npx pulsekeeper@latest check` now and then, because nothing alerts you. On macOS and Linux it fails if you are signed out, the last ping failed, an upgrade moved Node or the CLI, or the schedule has stopped running.
+- **See if it still works.** Run `npx pulsekeeper@latest check` now and then, because nothing alerts you. It fails if you are signed out, the last ping failed, an upgrade moved Node or the CLI, or the schedule has stopped running.
 - **After upgrading Node or a CLI,** run `install` again if `check` says a file no longer exists. This is common with nvm.
 - **Update from 1.0.1 or earlier.** Run `npx pulsekeeper@latest install --start 06:00` again. This updates the scheduled copy and saves the daily start time; `reset` alone does not update the copy. With a global install, run `npm i -g pulsekeeper@latest` first.
 - **Change the time.** Run `npx pulsekeeper@latest reset --start 08:00 --cli claude`. The next run happens at 08:00, then every 5 hours and 5 minutes, restarting at 08:00 each day. Use `--cli codex` for Codex CLI. If the time has already passed today, the run happens tomorrow.
@@ -110,7 +111,7 @@ Run `npx pulsekeeper@latest <command>`, or `pulsekeeper <command>` after a globa
 | Command | What it does |
 | --- | --- |
 | `install --start TIME` | Creates the schedule. Add `--claude-start TIME` or `--codex-start TIME` to give one CLI its own time, or `--dry-run` to preview. |
-| `check` | Shows whether the schedule is installed and, on macOS and Linux, working. Add `--dry-run` to preview. |
+| `check` | Shows whether the schedule is installed and working. Add `--dry-run` to preview. |
 | `reset [--start TIME] [--cli claude\|codex]` | Sets the next run for one CLI. Defaults: `now` and `claude`. |
 | `remove` | Removes the schedule and keeps your state and logs. Add `--dry-run` to preview. |
 | `ping [--cli claude\|codex]` | Runs a ping if one is due. A ping uses quota. |

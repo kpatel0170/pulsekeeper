@@ -18,7 +18,7 @@
    - Global install: `npm i -g pulsekeeper`, then `pulsekeeper install --start <time>`.
    - Curl installer: `curl -fsSL https://raw.githubusercontent.com/kpatel0170/pulsekeeper/main/install.sh | bash -s -- --start <time>`.
 
-   For WSL, cron must run in the Linux environment. Native Windows uses Task Scheduler.
+   For WSL, cron must run in the Linux environment. Native Windows uses Task Scheduler, which runs only while the person is signed in. If PowerShell says running scripts is disabled, use `npx.cmd` in place of `npx`.
 
 5. Report the check result, scheduled CLIs, script path, and state and log paths. Say that sleep or power off delays a ping until the next scheduler check, and that a late ping is skipped if its window would cover the start time. Give the reset command, `reset --start <time> --cli claude|codex`, and the remove command, `remove`, which keeps state and logs. Say that nothing alerts them if pings stop, so they should run `check` now and then. Report any failure; never say setup succeeded if a step failed.
 

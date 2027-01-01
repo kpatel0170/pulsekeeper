@@ -117,7 +117,7 @@ bash -n install.sh
 
 ## Continuous integration
 
-On pull requests, CI runs the script syntax check and tests on Linux. macOS runs on pushes to `main`, on manual workflow runs, and on pull requests only when the `ci-macos` label is added. CI does not run `install.sh`.
+On pull requests, CI runs the script syntax check and tests on Linux. macOS runs on pushes to `main`, on manual workflow runs, and on pull requests only when the `ci-macos` label is added. Windows also runs `pulsekeeper.windows-test.js`, which creates real scheduled tasks and so refuses to run outside CI. CI does not run `install.sh`.
 
 ## Make a change
 

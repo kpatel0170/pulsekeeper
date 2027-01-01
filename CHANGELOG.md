@@ -2,11 +2,14 @@
 
 ## [Unreleased]
 
-- On macOS and Linux, `check` now fails when the schedule is installed but not working: signed out, failed pings, a moved Node or CLI, a stopped scheduler, or a schedule macOS has not loaded. Run `install` again once to record scheduler runs.
+- `check` now fails when the schedule is installed but not working: signed out, failed pings, a moved Node or CLI, a stopped scheduler, or a schedule macOS has not loaded. Run `install` again once to record scheduler runs.
 - `check` no longer fails for a CLI you left out of the schedule on purpose.
 - With Homebrew, `brew upgrade` of Node no longer breaks the schedule. Run `install` again once.
 - `install` says the computer must be awake, and `--start 6:00` works.
 - Clearer messages when Node or a CLI is missing.
+- On Windows, `install` and pings now work with CLIs installed by npm. `install` used to report them as not signed in.
+- On Windows, pings no longer open a console window, run on battery too, and long folder names no longer stop the install.
+- On Windows, `remove` no longer shows errors for tasks that were never created, and reports a task it cannot delete.
 
 ## [1.1.0] - 2026-12-31
 
