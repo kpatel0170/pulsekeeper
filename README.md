@@ -50,7 +50,9 @@ The assistant explains the schedule, asks before it changes anything, and instal
    npx pulsekeeper@latest install --start 06:00
    ```
 
-   The `--start` time is the first run. Later runs follow every 5 hours and 5 minutes. Use `06:00` (24-hour clock), `now`, or a full date like `2027-01-15T06:00`. `npx pulsekeeper@latest` runs the tool without a separate install.
+   The `--start` time is the first run. Later runs follow every 5 hours and 5 minutes, and the schedule restarts at that time each day, so the last gap before it is longer. With `now`, there is no daily start time. Use `06:00` (24-hour clock), `now`, or a full date like `2027-01-15T06:00`. `npx pulsekeeper@latest` runs the tool without a separate install.
+
+   **Picking a time:** take the time you start work, add the hours you usually last before hitting the limit, and subtract 5. If you start at 09:00 and hit the limit after 2 hours, use `06:00`: the window then resets at 11:00 instead of 14:00.
 
 4. **Check that it worked:**
 
@@ -69,13 +71,28 @@ If a CLI is installed somewhere unusual, add `--claude /full/path/to/claude` or 
   curl -fsSL https://raw.githubusercontent.com/kpatel0170/pulsekeeper/main/install.sh | bash -s -- --start 06:00
   ```
 
+## How the schedule works
+
+A five-hour window starts with your first message while none is open, and resets five hours later ([Claude](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work), [Codex](https://help.openai.com/en/articles/20001516-managing-usage-with-gpt-6-astra-in-chatgpt-and-codex)). A ping is such a message, so it sets when the window resets.
+
+With `--start 06:00`, pings go out at 06:00, 11:05, 16:10 and 21:15, then 06:00 again.
+
+- Each run is 5 hours and 5 minutes after the last successful one. A run whose window would still be open at the start time waits for the start time.
+- A computer that was asleep or off runs the missed ping when it wakes, and counts from then. It skips that ping if its window would still be open at the start time.
+- A failed ping retries after 1 hour, then 2, then 4, up to 5 hours and 5 minutes. The start time rule still applies.
+- If a window is already open at the start time, for example after late-night work, that ping changes nothing. The schedule lines up again the next day.
+- The gain is mostly an earlier first reset. While you keep working after a reset, your own next message starts the next window.
+
+**Limits.** Pulse Keeper adds no quota. Weekly limits still apply, and using more five-hour windows reaches them sooner. A plan with no five-hour limit gains nothing: OpenAI lists ChatGPT Pro and Business Premium as weekly only (December 2026). On those plans do not schedule Codex: run `remove`, then `install` with `--claude PATH` only.
+
 ## After install
 
 Pulse Keeper runs in the background, so you rarely need to do anything. These commands cover the few things you might change.
 
 - **See if it is running.** Run `npx pulsekeeper@latest check`.
-- **Change the time.** Run `npx pulsekeeper@latest reset --start 08:00 --cli claude`. The next run happens at 08:00, then every 5 hours and 5 minutes. Use `--cli codex` for Codex CLI. If the time has already passed today, the run happens tomorrow.
-- **Run it now.** Run `npx pulsekeeper@latest reset --start now --cli claude`. Without `--start`, `reset` also means `now`, so the next check (within 5 minutes) sends a prompt. That uses quota.
+- **Update from 1.0.1 or earlier.** Run `npx pulsekeeper@latest install --start 06:00` again. This updates the scheduled copy and saves the daily start time; `reset` alone does not update the copy. With a global install, run `npm i -g pulsekeeper@latest` first.
+- **Change the time.** Run `npx pulsekeeper@latest reset --start 08:00 --cli claude`. The next run happens at 08:00, then every 5 hours and 5 minutes, restarting at 08:00 each day. Use `--cli codex` for Codex CLI. If the time has already passed today, the run happens tomorrow.
+- **Run it now.** Run `npx pulsekeeper@latest reset --start now --cli claude`. Without `--start`, `reset` also means `now`, so the next check (within 5 minutes) sends a prompt. That uses quota. Within 5 hours before your start time, it also leaves a window open at the start time for that day.
 - **Stop it.** Run `npx pulsekeeper@latest remove`. Your state and logs stay on your computer. Run `install` again to start it back up.
 
 If you use a global install, replace `npx pulsekeeper@latest` with `pulsekeeper`.

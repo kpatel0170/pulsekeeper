@@ -35,6 +35,9 @@ run_cli() {
 }
 
 PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_NOW_EPOCH=17999 node "$runner" reset --start 1970-01-01T05:00:00Z
+[[ -f $state_dir/start-time ]]
+# The checks below are about the plain cadence, without a daily start time.
+rm "$state_dir/start-time"
 run_cli claude 17999
 [[ ! -e $call_log.claude ]]
 [[ $(<"$state_dir/next-run.epoch") -eq 18000 ]]
@@ -46,13 +49,14 @@ grep -q -- '--safe-mode' "$call_log.claude"
 grep -q -- '--no-session-persistence' "$call_log.claude"
 run_cli claude 36299
 [[ $(wc -l <"$call_log.claude") -eq 1 ]]
+# A late run counts from when it really ran, not from the missed time.
 run_cli claude 80000
-[[ $(<"$state_dir/next-run.epoch") -eq 91200 ]]
+[[ $(<"$state_dir/next-run.epoch") -eq 98280 ]]
 
-PULSEKEEPER_TEST_EXIT=9 run_cli claude 91200 && exit 1 || true
-[[ $(<"$state_dir/next-run.epoch") -eq 94800 ]]
-PULSEKEEPER_TEST_MARKER=not-ok run_cli claude 94800 && exit 1 || true
-[[ $(<"$state_dir/next-run.epoch") -eq 102000 ]]
+PULSEKEEPER_TEST_EXIT=9 run_cli claude 98280 && exit 1 || true
+[[ $(<"$state_dir/next-run.epoch") -eq 101880 ]]
+PULSEKEEPER_TEST_MARKER=not-ok run_cli claude 101880 && exit 1 || true
+[[ $(<"$state_dir/next-run.epoch") -eq 109080 ]]
 grep -q 'missing ok marker' "$state_dir/cron.log"
 cat >"$fixture/broken" <<'EOF'
 #!/usr/bin/env bash
@@ -60,20 +64,57 @@ echo 'login expired' >&2
 exit 9
 EOF
 chmod +x "$fixture/broken"
-CLAUDE_BIN="$fixture/broken" PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_WORK_DIR="$fixture/work" PULSEKEEPER_NOW_EPOCH=102000 node "$runner" ping && exit 1 || true
-[[ $(<"$state_dir/next-run.epoch") -eq 116400 ]]
+CLAUDE_BIN="$fixture/broken" PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_WORK_DIR="$fixture/work" PULSEKEEPER_NOW_EPOCH=109080 node "$runner" ping && exit 1 || true
+[[ $(<"$state_dir/next-run.epoch") -eq 123480 ]]
 grep -q 'login expired' "$state_dir/cron.log"
 PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_NOW_EPOCH=95000 node "$runner" reset --cli claude
 [[ $(<"$state_dir/next-run.epoch") -eq 95000 ]]
 [[ ! -e $state_dir/failures ]]
 
 PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_NOW_EPOCH=17999 node "$runner" reset --start 1970-01-01T05:00:00Z --cli codex
+rm "$state_dir/start-time.codex"
 run_cli codex 18000
 [[ $(<"$state_dir/next-run.codex.epoch") -eq 36300 ]]
 grep -q -- 'gpt-6-luna' "$call_log.codex"
 grep -q -- '--skip-git-repo-check' "$call_log.codex"
 [[ $(<"$state_dir/next-run.epoch") -eq 95000 ]]
 CLAUDE_BIN="$fixture/claude" PULSEKEEPER_STATE_DIR="$state_dir" node "$runner" triage | grep -q 'consecutive failures: 0'
+
+# The cadence restarts at the start time each day instead of drifting later.
+daily=$fixture/daily
+daily_cli() {
+  env TZ="${zone:-UTC}" CLAUDE_BIN="$fixture/claude" PULSEKEEPER_CLI=claude PULSEKEEPER_TEST_CALL_LOG="$fixture/daily-calls" \
+    PULSEKEEPER_STATE_DIR="$daily" PULSEKEEPER_WORK_DIR="$fixture/work" PULSEKEEPER_TIMEOUT_SECONDS=0 \
+    PULSEKEEPER_NOW_EPOCH="$1" node "$runner" "${@:2}"
+}
+daily_cli 18000 reset --start 06:00 >/dev/null
+for epoch in 21600 39900 58200 76500; do daily_cli "$epoch" ping >/dev/null; done
+[[ $(<"$daily/next-run.epoch") -eq 108000 ]] # 06:00 on day two, not 02:20
+daily_cli 90000 reset >/dev/null
+[[ $(<"$daily/start-time") == 06:00 ]]
+daily_cli 90000 ping >/dev/null # asked for with `reset`, so it runs even this close to 06:00
+[[ $(<"$daily/next-run.epoch") -eq 108000 ]]
+[[ $(wc -l <"$fixture/daily-calls.claude") -eq 5 ]]
+daily_cli 108000 ping >/dev/null
+# Asleep until 04:00 on day three: no ping, because its window would cover 06:00.
+daily_cli 187200 ping >/dev/null
+[[ $(<"$daily/next-run.epoch") -eq 194400 ]]
+[[ $(wc -l <"$fixture/daily-calls.claude") -eq 6 ]]
+# Asleep through 06:00 until 09:00: ping now, then count from 09:00.
+daily_cli 205200 ping >/dev/null
+[[ $(<"$daily/next-run.epoch") -eq 223500 ]]
+# A check that fires 45 seconds into the minute does not delay the next run.
+daily_cli 280845 ping >/dev/null
+[[ $(<"$daily/next-run.epoch") -eq 299100 ]]
+
+# The start time stays at 06:00 local across a clock change.
+epoch() { node -p "Date.parse('$1') / 1000"; }
+daily=$fixture/dst
+zone=America/New_York
+daily_cli "$(epoch 2027-03-13T10:00:00Z)" reset --start 06:00 >/dev/null
+daily_cli "$(epoch 2027-03-14T02:15:00Z)" ping >/dev/null
+[[ $(<"$daily/next-run.epoch") -eq $(epoch 2027-03-14T10:00:00Z) ]]
+unset zone
 
 # Keep Linux scheduler integration isolated from the host crontab.
 cat >"$fixture/crontab" <<'EOF'
