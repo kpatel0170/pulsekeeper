@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
-const { delimiter, dirname, join, resolve, sep } = require('node:path');
+const { delimiter, dirname, extname, join, resolve, sep } = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const env = process.env;
@@ -25,7 +25,12 @@ const commands = ['install', 'check', 'remove', 'reset', 'ping', 'triage'];
 // A known command wins anywhere in argv, so a leading flag can never fall through to a live ping.
 const command = args.length === 0 ? 'ping' : args.find((arg) => commands.includes(arg)) ?? args.find((arg) => !arg.startsWith('-')) ?? '';
 const dryRun = args.includes('--dry-run');
-const die = (message) => { console.error(`pulsekeeper: ${message}`); process.exit(1); };
+const die = (message) => {
+  console.error(`pulsekeeper: ${message}`);
+  // A scheduled Windows ping has no window or redirected stderr, so the log is the only trace.
+  if (win && command === 'ping') { mkdirSync(state, { recursive: true }); appendFileSync(join(state, 'cron.log'), `${new Date().toISOString()} pulsekeeper ${message}\n`); }
+  process.exit(1);
+};
 const value = (name) => {
   const index = args.indexOf(name); if (index < 0) return undefined;
   const result = args[index + 1]; if (!result || result.startsWith('--')) die(`${name} requires a value`);
@@ -37,11 +42,25 @@ const stateFileName = cli === 'codex' ? 'next-run.codex.epoch' : 'next-run.epoch
 const lockName = cli === 'codex' ? 'runner.codex.lock' : 'runner.lock';
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 const xml = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const run = (bin, argv, options = {}) => spawnSync(bin, argv, { encoding: 'utf8', ...options });
+// Node refuses to spawn the .cmd shims npm installs, so those run through cmd.exe with each part quoted.
+const run = (bin, argv, options = {}) => {
+  if (!win || !/\.(cmd|bat)$/i.test(bin)) return spawnSync(bin, argv, { encoding: 'utf8', ...options });
+  const line = [bin, ...argv].map((part) => `"${part.replaceAll('"', '\\"')}"`).join(' ');
+  const result = spawnSync(line, { encoding: 'utf8', shell: true, ...options });
+  // A timeout stops only cmd.exe, so stop the CLI it started too.
+  if (result.error?.code === 'ETIMEDOUT') spawnSync('powershell', ['-NoProfile', '-Command',
+    `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${result.pid}' | ForEach-Object { taskkill /T /F /PID $_.ProcessId }`], { stdio: 'ignore' });
+  return result;
+};
 
 function findBin(name) {
-  if (name.includes('/') || name.includes('\\')) return existsSync(resolve(name)) ? resolve(name) : '';
   const suffixes = win ? (env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
+  if (name.includes('/') || name.includes('\\')) {
+    const path = resolve(name);
+    // Git Bash reports npm's extensionless shell script; Windows runs the .cmd beside it.
+    const shims = win && !extname(path) ? suffixes.map((suffix) => path + suffix.toLowerCase()) : [];
+    return [...shims, path].find((candidate) => existsSync(candidate)) || '';
+  }
   for (const dir of (env.PATH || '').split(delimiter)) for (const suffix of suffixes) {
     const path = join(dir, name + suffix.toLowerCase()); if (existsSync(path)) return path;
   }
@@ -80,6 +99,12 @@ function log(message) {
 // Consecutive failed pings, used to back off the retry delay.
 const failuresFile = (name) => join(state, name === 'codex' ? 'failures.codex' : 'failures');
 
+// When the scheduler last ran `ping`, so `check` can tell a stopped scheduler from a quiet one.
+const lastRunFile = (name) => join(state, name === 'codex' ? 'last-run.codex' : 'last-run');
+
+const clock = () => Number(env.PULSEKEEPER_NOW_EPOCH || env.CLAUDE_WINDOW_NOW_EPOCH || Math.floor(Date.now() / 1000));
+const loginCommand = (name) => name === 'codex' ? 'codex login' : 'claude auth login';
+
 // The local HH:MM the cadence restarts at each day.
 const startFile = (name) => join(state, name === 'codex' ? 'start-time.codex' : 'start-time');
 
@@ -110,15 +135,15 @@ function runPing(bin, timeout) {
 }
 
 function reset(start = 'now', name = cli) {
-  const now = Number(env.PULSEKEEPER_NOW_EPOCH || env.CLAUDE_WINDOW_NOW_EPOCH || Math.floor(Date.now() / 1000));
+  const now = clock();
   let date;
   if (start === 'now') date = new Date(now * 1000);
-  else if (/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) {
+  else if (/^([01]?\d|2[0-3]):[0-5]\d$/.test(start)) {
     date = new Date(now * 1000); const [hour, minute] = start.split(':').map(Number);
     date.setHours(hour, minute, 0, 0); if (date.getTime() < now * 1000) date.setDate(date.getDate() + 1);
   } else date = new Date(start);
   const next = Math.floor(date.getTime() / 1000);
-  if (!Number.isSafeInteger(next) || next < now) die('--start must be now, future local HH:MM, or a future ISO timestamp');
+  if (!Number.isSafeInteger(next) || next < now) die('--start must be now, a 24-hour time like 06:00, or a future date like 2027-01-15T06:00');
   mkdirSync(state, { recursive: true }); const lock = join(state, name === 'codex' ? 'runner.codex.lock' : 'runner.lock');
   try { mkdirSync(lock); } catch { die('scheduler is currently running; retry reset shortly'); }
   try {
@@ -135,13 +160,15 @@ function reset(start = 'now', name = cli) {
 function ping() {
   const interval = Number(env.PULSEKEEPER_INTERVAL_SECONDS || env.CLAUDE_WINDOW_INTERVAL_SECONDS || 18300);
   const retry = Number(env.PULSEKEEPER_RETRY_SECONDS || env.CLAUDE_WINDOW_RETRY_SECONDS || 3600);
-  const now = Number(env.PULSEKEEPER_NOW_EPOCH || env.CLAUDE_WINDOW_NOW_EPOCH || Math.floor(Date.now() / 1000));
+  const now = clock();
   const timeout = Number(env.PULSEKEEPER_TIMEOUT_SECONDS || env.CLAUDE_WINDOW_TIMEOUT_SECONDS || 120) * 1000;
   if (![interval, retry, now, timeout].every(Number.isSafeInteger) || interval < 1 || retry < 1 || now < 0 || timeout < 0) die('invalid numeric configuration');
   // Linux installs keep PATH in a file, because cron rejects a command near 1000 characters.
   if (env.PULSEKEEPER_PATH_FILE) env.PATH = readFileSync(env.PULSEKEEPER_PATH_FILE, 'utf8');
+  // npm's shims call `node` by name, and the task's PATH may not include it.
+  if (win) env.PATH = `${dirname(process.execPath)}${delimiter}${env.PATH || ''}`;
   const bin = binFor(cli);
-  if (!bin) die(`${cli} executable not found; set ${cli === 'codex' ? 'CODEX_BIN' : 'CLAUDE_BIN'}`);
+  if (!bin) die(`${cli} executable not found; run install again, or set ${cli === 'codex' ? 'CODEX_BIN' : 'CLAUDE_BIN'}`);
   mkdirSync(state, { recursive: true }); mkdirSync(work, { recursive: true });
   const lock = join(state, lockName);
   try { mkdirSync(lock); } catch (error) {
@@ -154,6 +181,8 @@ function ping() {
     if (!existsSync(stateFile)) die(`schedule not initialized; run ${script} reset --start HH:MM`);
     let next = Number(readFileSync(stateFile, 'utf8').trim());
     if (!Number.isSafeInteger(next) || next < 0) die(`invalid state file: ${stateFile}`);
+    // Recorded only once the schedule is readable, so `check` notices runs that cannot work.
+    writeFileSync(lastRunFile(cli), `${now}\n`);
     if (now < next) return;
     // Count from this run's minute, so a few seconds of scheduler delay cannot push the next run back a check.
     const minute = now - (now % 60);
@@ -191,6 +220,27 @@ function signedIn(name, bin) {
   try { return result.status === 0 && JSON.parse(result.stdout).loggedIn === true; } catch { return false; }
 }
 
+// Why an installed schedule is doing nothing, in words the person can act on.
+function problemsFor(name, { node, bin, unloaded }) {
+  const read = (file) => existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const problems = [];
+  const gone = [node, bin].filter((path) => !existsSync(path));
+  if (gone.length) problems.push(`${gone.join(' and ')} no longer exists, often after an upgrade. Run install again.`);
+  else if (!signedIn(name, bin)) problems.push(`not signed in. Run \`${loginCommand(name)}\`.`);
+  if (unloaded) problems.push('macOS is not running the schedule. Allow it in System Settings > General > Login Items, then run install again.');
+  const failures = Number(read(failuresFile(name)));
+  if (failures) {
+    const line = read(join(state, 'cron.log')).split('\n').findLast((text) => text.includes(` pulsekeeper ${name} failed `)) || '';
+    const [, code, reason] = line.match(/failed \((.*?)\); retry epoch \d+(?:; (.*))?$/) || [];
+    problems.push(`the last ${failures} ping(s) failed (${reason || code || 'see cron.log'}). If this is about sign-in, run \`${loginCommand(name)}\`. This clears after the next ping that works.`);
+  }
+  const lastRun = Number(read(lastRunFile(name)));
+  const idle = Math.floor((clock() - lastRun) / 60);
+  if (!lastRun) problems.push('there is no record of the schedule running, often because an older version set it up. Run install again.');
+  else if (idle > 15) problems.push(`the schedule has not run for ${idle} minutes. If the computer just woke up, wait 5 minutes and check again. Otherwise cron.log may say why.${platform === 'linux' ? ' Also make sure cron is running.' : ''}`);
+  return problems;
+}
+
 function scheduler(action) {
   const start = value('--start') || env.CLAUDE_WINDOW_START;
   if (action === 'install' && !start) die('install requires --start now, HH:MM, or ISO timestamp');
@@ -198,17 +248,32 @@ function scheduler(action) {
   const explicitlySelected = ['claude', 'codex'].filter((name) => args.includes(name === 'claude' ? '--claude' : '--codex') || Boolean(env[name === 'claude' ? 'CLAUDE_BIN' : 'CODEX_BIN']));
   const names = action === 'remove' ? ['claude', 'codex'] : explicitlySelected.length ? explicitlySelected : ['claude', 'codex'].filter((name) => bins[name]);
   for (const name of names) if (!bins[name] && action !== 'remove') die(`${name} executable not found; pass --${name} PATH or set ${name === 'codex' ? 'CODEX_BIN' : 'CLAUDE_BIN'}`);
-  if (action !== 'remove' && !names.length) die('no supported CLI executable found; install Claude Code or Codex CLI, or pass --claude PATH / --codex PATH');
-  if (action === 'install') for (const name of names) if (!signedIn(name, bins[name])) die(`${name} is not signed in; run \`${name === 'codex' ? 'codex login' : 'claude auth login'}\`, then install again`);
+  // `check` reads which CLIs are scheduled, so it does not depend on PATH.
+  const checksSchedule = action === 'check' && !dryRun;
+  if (action !== 'remove' && !checksSchedule && !names.length) die('no supported CLI executable found; install the Claude Code or Codex command-line tool (the Claude desktop app does not include it), then open a new terminal. Or pass --claude PATH / --codex PATH');
+  if (action === 'install') for (const name of names) if (!signedIn(name, bins[name])) die(`${name} is not signed in; run \`${loginCommand(name)}\`, then install again`);
   if (action === 'install' && fromNpxCache && !dryRun) { mkdirSync(dirname(stableScript), { recursive: true }); copyFileSync(__filename, stableScript); }
   if (action === 'install' && !dryRun) for (const name of names) {
     const at = value(`--${name}-start`) || start;
     // A fresh install from `now` has no daily start time.
     if (at === 'now') rmSync(startFile(name), { force: true });
     reset(at, name);
+    writeFileSync(lastRunFile(name), `${clock()}\n`);
   }
   if (action === 'check' && dryRun) return console.log(`Would check Pulse Keeper schedules for ${names.join(', ')} on ${platform}`);
-  const node = process.execPath;
+  // Homebrew deletes the versioned Node folder on upgrade, so schedule its stable `opt` link instead.
+  const brewNode = process.execPath.replace(/\/Cellar\/(node(?:@\d+)?)\/[^/]+\//, '/opt/$1/');
+  const node = existsSync(brewNode) ? brewNode : process.execPath;
+  // Fails unless every wanted CLI is scheduled and nothing is stopping it from working.
+  const report = (scheduled, kind) => {
+    const wanted = explicitlySelected.length ? explicitlySelected : Object.keys(scheduled);
+    const missing = wanted.filter((name) => !scheduled[name]);
+    if (!wanted.length || missing.length) die(`not installed${missing.length ? ` for ${missing.join(', ')}` : ''}; run ${win ? `node "${script}"` : script} install --start HH:MM`);
+    const problems = wanted.flatMap((name) => problemsFor(name, scheduled[name]).map((problem) => `${name}: ${problem}`));
+    if (problems.length) die(`installed but not working.\n  ${problems.join('\n  ')}`);
+    console.log(`Pulse Keeper ${kind} installed (${wanted.join(', ')})`);
+    for (const name of names) if (!scheduled[name]) console.log(`${name} is on this computer but not scheduled.`);
+  };
   const logFile = join(state, 'cron.log');
   const stripAll = (text) => ['claude', 'codex'].reduce(
     (acc, name) => acc.replace(new RegExp(`${markerFor(name)}\\n[\\s\\S]*?${endFor(name)}\\n?`, 'g'), ''), text).trimEnd();
@@ -225,13 +290,17 @@ function scheduler(action) {
     const blocks = names.filter((name) => bins[name]).map((name) => `${markerFor(name)}\n${lines[name]}\n${endFor(name)}`);
     if (action === 'check') {
       // Matches the block's script path, not the whole line, which embeds the PATH from install time.
-      const installedFor = (name) => {
+      const scheduled = {};
+      for (const name of ['claude', 'codex']) {
         const text = current.stdout || ''; const from = text.indexOf(`${markerFor(name)}\n`);
-        return from >= 0 && text.slice(from, text.indexOf(endFor(name), from)).includes(`${quote(script)} ping`);
-      };
-      const missing = names.filter((name) => !installedFor(name));
-      if (missing.length) die(`not installed for ${missing.join(', ')}; run ${script} install`);
-      return console.log(`Pulse Keeper cron installed (${names.join(', ')})`);
+        if (from < 0) continue;
+        // Each quoted word on the cron line: the CLI path and Node path come right before the script.
+        const words = (text.slice(from, text.indexOf(endFor(name), from)).match(/(?:'[^']*'|\\')+/g) || [])
+          .map((word) => word.slice(1, -1).replaceAll("'\\''", "'"));
+        const at = words.indexOf(script);
+        if (at >= 2) scheduled[name] = { bin: words[at - 2], node: words[at - 1] };
+      }
+      return report(scheduled, 'cron');
     }
     const next = action === 'remove' ? `${stripped}\n` : `${stripped}${stripped ? '\n' : ''}${blocks.join('\n')}\n`;
     if (dryRun) return console.log(next.trimEnd());
@@ -249,41 +318,78 @@ function scheduler(action) {
       plists[name] = { path: plist, body: `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>Label</key><string>${label}</string>\n<key>ProgramArguments</key><array>${progArgs}</array>\n<key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(env.PATH || '')}</string><key>CLAUDE_WINDOW_STATE_DIR</key><string>${xml(state)}</string><key>CLAUDE_WINDOW_WORK_DIR</key><string>${xml(work)}</string></dict>\n<key>RunAtLoad</key><true/><key>StartInterval</key><integer>300</integer>\n<key>StandardOutPath</key><string>/dev/null</string><key>StandardErrorPath</key><string>${xml(logFile)}</string>\n</dict></plist>\n` };
     }
     if (action === 'check') {
-      const missing = names.filter((name) => !(existsSync(plists[name].path) && readFileSync(plists[name].path, 'utf8').includes(`<string>${xml(script)}</string>`)));
-      if (missing.length) die(`not installed for ${missing.join(', ')}; run ${script} install`);
-      return console.log(`Pulse Keeper LaunchAgents installed (${names.join(', ')})`);
+      const unxml = (s) => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+      const scheduled = {};
+      for (const name of ['claude', 'codex']) {
+        if (!existsSync(plists[name].path)) continue;
+        const array = readFileSync(plists[name].path, 'utf8').match(/<array>(.*?)<\/array>/)?.[1] || '';
+        const argv = [...array.matchAll(/<string>(.*?)<\/string>/g)].map((match) => unxml(match[1]));
+        if (argv[1] !== script) continue;
+        const loaded = run('launchctl', ['print', `gui/${process.getuid()}/${name === 'codex' ? 'pulsekeeper-codex' : 'pulsekeeper'}`], { stdio: 'ignore' });
+        scheduled[name] = { node: argv[0], bin: argv.at(-1), unloaded: !loaded.error && loaded.status !== 0 };
+      }
+      return report(scheduled, 'LaunchAgents');
     }
     if (dryRun) return console.log(names.map((name) => action === 'remove' ? plists[name].path : plists[name].body.trimEnd()).join('\n'));
     for (const name of ['claude', 'codex']) run('launchctl', ['bootout', `gui/${process.getuid()}`, plists[name].path]);
     if (action === 'remove') for (const name of ['claude', 'codex']) rmSync(plists[name].path, { force: true });
     else for (const name of names) {
       mkdirSync(dirname(plists[name].path), { recursive: true }); mkdirSync(state, { recursive: true }); writeFileSync(plists[name].path, plists[name].body);
-      const result = run('launchctl', ['bootstrap', `gui/${process.getuid()}`, plists[name].path]); if (result.status) die(result.stderr.trim() || 'launchd update failed');
+      const result = run('launchctl', ['bootstrap', `gui/${process.getuid()}`, plists[name].path]);
+      if (result.status) die(`macOS did not start the schedule (${result.stderr.trim() || 'launchctl failed'}). Run this in Terminal while logged in to the Mac. Check System Settings > General > Login Items, then run install again`);
     }
   } else if (platform === 'win32') {
     const taskFor = (name) => name === 'codex' ? `${task}-codex` : task;
-    const taskCommand = (name) => name === 'codex'
-      ? `"${node}" "${script}" ping --cli codex --codex "${bins.codex}"`
-      : `"${node}" "${script}" ping --claude "${bins.claude}"`;
+    const pingArgs = (name) => name === 'codex' ? `ping --cli codex --codex "${bins.codex}"` : `ping --claude "${bins.claude}"`;
+    const installed = (name) => run('schtasks', ['/Query', '/TN', taskFor(name)]).status === 0;
     if (action === 'check') {
-      const missing = names.filter((name) => run('schtasks', ['/Query', '/TN', taskFor(name)]).status !== 0);
-      if (missing.length) die(`not installed for ${missing.join(', ')}; run node "${script}" install`);
-      return console.log(`Pulse Keeper tasks installed (${names.join(', ')})`);
-    }
-    if (dryRun) {
-      for (const name of names) {
-        const argv = action === 'remove' ? ['/Delete', '/F', '/TN', taskFor(name)] : ['/Create', '/F', '/TN', taskFor(name), '/SC', 'MINUTE', '/MO', '5', '/TR', taskCommand(name)];
-        console.log(`schtasks ${argv.map((x) => JSON.stringify(x)).join(' ')}`);
+      const scheduled = {};
+      for (const name of ['claude', 'codex']) {
+        // PowerShell, because schtasks garbles non-English folder names in its output.
+        const task = run('powershell', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Export-ScheduledTask -TaskName '${taskFor(name)}' -ErrorAction Stop`]);
+        if (task.status !== 0) continue;
+        const field = (tag) => (task.stdout.match(new RegExp(`<${tag}>(.*?)</${tag}>`, 's'))?.[1] || '').replaceAll('&quot;', '"')
+          .replaceAll('&apos;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+        // Tasks from 1.1.0 and earlier run Node directly; newer ones run it through conhost.
+        const program = field('Command').replaceAll('"', '');
+        const argv = `${program === 'conhost.exe' ? '' : `"${program}" `}${field('Arguments')}`;
+        const [taskNode, taskScript, bin] = [...argv.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+        if (taskScript === script) scheduled[name] = { node: taskNode, bin };
       }
+      return report(scheduled, 'tasks');
+    }
+    // XML, because schtasks flags cannot allow battery runs and /TR stops at 261 characters.
+    // conhost --headless keeps a console window from opening every five minutes.
+    const taskXml = (name) => `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<Triggers><TimeTrigger><StartBoundary>2000-01-01T00:00:00</StartBoundary><Repetition><Interval>PT5M</Interval></Repetition></TimeTrigger></Triggers>
+<Principals><Principal><LogonType>InteractiveToken</LogonType></Principal></Principals>
+<Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable></Settings>
+<Actions><Exec><Command>conhost.exe</Command><Arguments>${xml(`--headless "${node}" "${script}" ${pingArgs(name)}`)}</Arguments></Exec></Actions>
+</Task>
+`;
+    const xmlFile = (name) => join(state, `${taskFor(name)}.xml`);
+    const argvFor = (name) => action === 'remove' ? ['/Delete', '/F', '/TN', taskFor(name)] : ['/Create', '/F', '/TN', taskFor(name), '/XML', xmlFile(name)];
+    if (dryRun) {
+      for (const name of names) console.log(`schtasks ${argvFor(name).map((x) => JSON.stringify(x)).join(' ')}${action === 'remove' ? '' : `\n${taskXml(name).trimEnd()}`}`);
       return;
     }
     mkdirSync(state, { recursive: true });
     for (const name of names) {
-      const argv = action === 'remove' ? ['/Delete', '/F', '/TN', taskFor(name)] : ['/Create', '/F', '/TN', taskFor(name), '/SC', 'MINUTE', '/MO', '5', '/TR', taskCommand(name)];
-      const result = run('schtasks', argv, { stdio: 'inherit' }); if (result.status && action !== 'remove') die('Task Scheduler update failed');
+      if (action === 'remove' && !installed(name)) continue;
+      if (action === 'install') writeFileSync(xmlFile(name), `\ufeff${taskXml(name)}`, 'utf16le');
+      const result = run('schtasks', argvFor(name), { stdio: 'inherit' });
+      rmSync(xmlFile(name), { force: true });
+      if (result.status) die('Task Scheduler update failed');
     }
   } else die(`unsupported platform: ${platform}`);
   console.log(`${action === 'remove' ? 'removed' : 'installed'} Pulse Keeper scheduler (${names.join(', ') || 'both identifiers'}); state and logs: ${state}`);
+  if (action === 'install') {
+    console.log('Pings only go out while this computer is awake. If it is asleep or the lid is closed at your start time, you get no head start that day.');
+    if (win) console.log('Pings also stop while you are signed out of Windows.');
+    if (env.WSL_DISTRO_NAME) console.log('WSL: pings also stop when you close your last WSL window.');
+    console.log('Nothing alerts you if pings stop working. Run `check` now and then.');
+  }
 }
 
 // Prints a redacted status report for pasting into an issue.
@@ -307,7 +413,7 @@ function triage() {
 }
 
 if (args.includes('--version')) console.log(`pulsekeeper ${version}`);
-else if (args.includes('-h') || args.includes('--help')) console.log(`Pulse Keeper keeps Claude Code and Codex CLI active with a safe, non-persistent prompt.\n\nUsage: node pulsekeeper install --start TIME [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper check [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper reset [--start TIME] [--cli claude|codex]\n       node pulsekeeper remove [--dry-run]\n       node pulsekeeper ping [--cli claude|codex]\n       node pulsekeeper triage\n\nTIME is now, local HH:MM, or an ISO timestamp. Each selected CLI runs every 5h5m. An HH:MM or ISO TIME is also the daily restart time; now is not.\nThe scheduler checks every 5 minutes; failures retry with backoff and are logged.\nExecutables can also be set with CLAUDE_BIN and CODEX_BIN.`);
+else if (args.includes('-h') || args.includes('--help')) console.log(`Pulse Keeper keeps Claude Code and Codex CLI active with a safe, non-persistent prompt.\n\nUsage: node pulsekeeper install --start TIME [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper check [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper reset [--start TIME] [--cli claude|codex]\n       node pulsekeeper remove [--dry-run]\n       node pulsekeeper ping [--cli claude|codex]\n       node pulsekeeper triage\n\nTIME is now, local HH:MM, or an ISO timestamp. Each selected CLI runs every 5h5m. An HH:MM or ISO TIME is also the daily restart time; now is not.\nThe scheduler checks every 5 minutes; failures retry with backoff and are logged.\ncheck fails if the schedule is missing or installed but not working.\nExecutables can also be set with CLAUDE_BIN and CODEX_BIN.`);
 else if (command === 'ping') ping();
 else if (command === 'triage') triage();
 else if (command === 'reset') reset(value('--start') || env.CLAUDE_WINDOW_START || 'now');

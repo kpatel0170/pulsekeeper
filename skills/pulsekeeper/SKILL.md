@@ -28,13 +28,15 @@ This skill sets up and maintains Pulse Keeper on the person's own machine. Pulse
 
    Add `--dry-run` to `install` to preview without changing anything.
 
+   To update an existing install, run `install` again with the person's start time. If their Codex plan has no five-hour limit (ChatGPT Pro, Business Premium), do not schedule it: pass only `--claude PATH`, and run `remove` first if Codex is already scheduled.
+
 5. **Change the time.** Run:
 
    ```
    npx pulsekeeper@latest reset --start HH:MM --cli claude
    ```
 
-   Use `--cli codex` for Codex. The next run is that time, then every 5 hours and 5 minutes, restarting at that time each day. The defaults are `--start now` and `--cli claude`. Warn the person that `reset` with no `--start` means `now`, so the next check (within 5 minutes) sends a prompt that uses quota. Ask before running it that way.
+   Use `--cli codex` for Codex. The next run is that time, then every 5 hours and 5 minutes, restarting at that time each day. The defaults are `--start now` and `--cli claude`. Warn the person that `--start now`, or no `--start`, makes the next check (within 5 minutes) send a prompt that uses quota. Ask before running it that way.
 
 6. **Stop.** Run `npx pulsekeeper@latest remove`. State and logs are kept. Running `install` again starts it. Add `--dry-run` to preview.
 
@@ -52,6 +54,9 @@ The log file is `cron.log`.
 | --- | --- |
 | `install` says a CLI is not signed in | The person signs in with the command it names, then you retry `install`. |
 | `check` says not installed | Run `install` with the start time the person chose. |
+| `check` says a file no longer exists | An upgrade moved Node or the CLI. Run `install` again with the start time the person chose. |
+| `check` says the schedule has not run | Wait 5 minutes after wake and retry. On Linux, check cron is running. WSL stops when its last window closes. |
+| `check` says macOS is not running the schedule | The person allows it in System Settings > General > Login Items, then you run `install` again. |
 | `executable not found` | Install the CLI, or pass `--claude /full/path` or `--codex /full/path`. |
 | Log shows `missing ok marker` | The CLI exited 0 without printing `ok`. Check the CLI version and sign-in, then run `triage`. |
 | Log shows a sign-in or token error after install | The person signs in again with the same command. You never refresh or store logins. |
@@ -61,7 +66,7 @@ The log file is `cron.log`.
 
 - Never sign in for the person.
 - Never read, print, copy, or store credentials or tokens.
-- Ask before any command that uses quota: `ping`, or `reset` with no `--start`.
+- Ask before any command that uses quota: `ping`, or `reset` with `--start now` or no `--start`.
 - Never claim setup worked unless `check` passed.
 - Never pick the start time for the person.
 - Do not post `triage` output anywhere.

@@ -24,10 +24,11 @@ Pulse Keeper keeps Claude Code and Codex CLI subscription windows active with sc
 - `reset()` sets a CLI's next run and clears its failure count.
 - `scheduler(action)` manages schedules, with one branch each for Linux cron, macOS launchd, and Windows Task Scheduler.
 - `signedIn()` checks CLI login status.
+- `problemsFor()` lists why an installed schedule is not working, for `check`.
 - `triage()` prints diagnostic information.
 - `log()` appends to `cron.log`. When the file exceeds 1 MB, it keeps the newest 200 kB before appending.
 
-The script uses a lock directory for each CLI to prevent overlapping state updates. It stores next-run times in `next-run.epoch` and `next-run.codex.epoch`, failure counters in `failures` and `failures.codex`, and the daily start time in `start-time` and `start-time.codex`. A run whose window would still be open at the start time waits for the start time. A run more than one check (5 minutes) late is tested again before it pings. Commands are dispatched at the bottom of the file.
+The script uses a lock directory for each CLI to prevent overlapping state updates. It stores next-run times in `next-run.epoch` and `next-run.codex.epoch`, failure counters in `failures` and `failures.codex`, the daily start time in `start-time` and `start-time.codex`, and the last scheduler run in `last-run` and `last-run.codex`. A run whose window would still be open at the start time waits for the start time. A run more than one check (5 minutes) late is tested again before it pings. Commands are dispatched at the bottom of the file.
 
 This diagram shows how the `command` value is routed to each handler.
 
@@ -116,7 +117,7 @@ bash -n install.sh
 
 ## Continuous integration
 
-On pull requests, CI runs the script syntax check and tests on Linux. macOS runs on pushes to `main`, on manual workflow runs, and on pull requests only when the `ci-macos` label is added. CI does not run `install.sh`.
+On pull requests, CI runs the script syntax check and tests on Linux. macOS runs on pushes to `main`, on manual workflow runs, and on pull requests only when the `ci-macos` label is added. Windows also runs `pulsekeeper.windows-test.js`, which creates real scheduled tasks and so refuses to run outside CI. CI does not run `install.sh`.
 
 ## Make a change
 
@@ -138,7 +139,9 @@ On pull requests, CI runs the script syntax check and tests on Linux. macOS runs
 
 ## Version and release
 
-The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Point the pinned documentation links in `README.md` at the new tag. After the change is on `main`, push a `vX.Y.Z` tag there: `.github/workflows/release.yml` runs the tests and publishes to npm through trusted publishing, with no stored token.
+The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Point the pinned documentation links in `README.md` at the new tag. After the change is on `main`, push a `vX.Y.Z` tag there: `.github/workflows/release.yml` runs the tests and publishes to npm through trusted publishing, with no stored token. A new version can take a few minutes to appear on npm.
+
+Trusted publishing is set on the npm package's access page: GitHub Actions, user `kpatel0170`, repository `pulsekeeper`, workflow `release.yml`, no environment, with `npm publish` allowed. If the publish step fails with `E404`, check those settings, then rerun the failed job.
 
 ## Design rules
 
@@ -152,4 +155,4 @@ The script has `const version`, and `package.json` has `version`. The test suite
 
 - `install.sh` is not run in CI.
 - macOS and Windows are only partly covered by CI.
-- The Codex model name `gpt-6-luna` has had one successful live run, not with a direct ChatGPT sign-in.
+- The Codex model name `gpt-6-luna` has only been run live through a proxy, not with a direct ChatGPT sign-in.
