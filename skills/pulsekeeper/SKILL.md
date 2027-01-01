@@ -17,7 +17,7 @@ This skill sets up and maintains Pulse Keeper on the person's own machine. Pulse
    - Claude: `claude auth status --json`, then read the `loggedIn` field.
    - Codex: `codex login status`. Exit code 0 means signed in.
 
-4. **Install.** The daily restart is not on npm yet (latest release: 1.0.1). Until the next release, use the curl installer in the README instead of the `npx` install below, and run it again to change the time.
+4. **Install.**
 
    Ask the person for the start time. Never pick one. `<time>` is `now`, a 24-hour local `HH:MM`, or a future ISO timestamp. If they are unsure, suggest work start time plus hours until they usually hit the limit, minus 5. Then run:
 

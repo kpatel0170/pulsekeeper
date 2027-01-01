@@ -15,6 +15,7 @@ Pulse Keeper keeps Claude Code and Codex CLI subscription windows active with sc
 | `docs/` | Additional documentation. |
 | `CHANGELOG.md` | Record of changes. |
 | `.github/workflows/ci.yml` | Continuous integration workflow. |
+| `.github/workflows/release.yml` | Publishes to npm when a `v*` tag is pushed. |
 | `LICENSE` | Project license. |
 
 ## How the script is organized
@@ -137,7 +138,7 @@ On pull requests, CI runs the script syntax check and tests on Linux. macOS runs
 
 ## Version and release
 
-The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Maintainers publish to npm with `npm publish`. When you release, remove the "not on npm yet" notes in `README.md`, `INSTALL.md` and the skill, and point the pinned documentation links in `README.md` at the new tag.
+The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Point the pinned documentation links in `README.md` at the new tag. After the change is on `main`, push a `vX.Y.Z` tag there: `.github/workflows/release.yml` runs the tests and publishes to npm through trusted publishing, with no stored token.
 
 ## Design rules
 
