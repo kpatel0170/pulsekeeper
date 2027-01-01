@@ -154,5 +154,6 @@ Trusted publishing is set on the npm package's access page: GitHub Actions, user
 ## Known gaps
 
 - `install.sh` is not run in CI.
-- macOS and Windows are only partly covered by CI.
+- macOS and Windows are only partly covered by CI. Both use stand-in CLIs, and neither has been tried on a real desktop with real Claude or Codex.
+- On Windows, a folder name containing text like `%TEMP%` can break CLIs installed by npm.
 - The Codex model name `gpt-6-luna` has only been run live through a proxy, not with a direct ChatGPT sign-in.

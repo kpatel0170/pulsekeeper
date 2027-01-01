@@ -2,14 +2,20 @@
 
 ## [Unreleased]
 
-- `check` now fails when the schedule is installed but not working: signed out, failed pings, a moved Node or CLI, a stopped scheduler, or a schedule macOS has not loaded. Run `install` again once to record scheduler runs.
+## [1.2.0] - 2026-12-31
+
+To update, run `npx pulsekeeper@latest install --start HH:MM` again. With a global install, run `npm i -g pulsekeeper@latest` first.
+
+- `check` now fails when the schedule is installed but not working: signed out, failed pings, a moved Node or CLI, a stopped scheduler, or a schedule macOS has not loaded.
 - `check` no longer fails for a CLI you left out of the schedule on purpose.
-- With Homebrew, `brew upgrade` of Node no longer breaks the schedule. Run `install` again once.
+- With Homebrew, `brew upgrade` of Node no longer breaks the schedule.
 - `install` says the computer must be awake, and `--start 6:00` works.
 - Clearer messages when Node or a CLI is missing.
 - On Windows, `install` and pings now work with CLIs installed by npm. `install` used to report them as not signed in.
 - On Windows, pings no longer open a console window, run on battery too, and long folder names no longer stop the install.
 - On Windows, `remove` no longer shows errors for tasks that were never created, and reports a task it cannot delete.
+- The setup guide says who the tool is for, what to install first, and to use Command Prompt on Windows.
+- The README documents `--claude-start` and `--codex-start`.
 
 ## [1.1.0] - 2026-12-31
 
