@@ -138,6 +138,8 @@ function ping() {
   const now = Number(env.PULSEKEEPER_NOW_EPOCH || env.CLAUDE_WINDOW_NOW_EPOCH || Math.floor(Date.now() / 1000));
   const timeout = Number(env.PULSEKEEPER_TIMEOUT_SECONDS || env.CLAUDE_WINDOW_TIMEOUT_SECONDS || 120) * 1000;
   if (![interval, retry, now, timeout].every(Number.isSafeInteger) || interval < 1 || retry < 1 || now < 0 || timeout < 0) die('invalid numeric configuration');
+  // Linux installs keep PATH in a file, because cron rejects a command near 1000 characters.
+  if (env.PULSEKEEPER_PATH_FILE) env.PATH = readFileSync(env.PULSEKEEPER_PATH_FILE, 'utf8');
   const bin = binFor(cli);
   if (!bin) die(`${cli} executable not found; set ${cli === 'codex' ? 'CODEX_BIN' : 'CLAUDE_BIN'}`);
   mkdirSync(state, { recursive: true }); mkdirSync(work, { recursive: true });
@@ -215,9 +217,10 @@ function scheduler(action) {
     if (current.error && current.error.code === 'ENOENT' && !dryRun) die('crontab is required');
     if (current.status !== 0 && !current.error && !/no crontab/.test(current.stderr)) die(current.stderr.trim() || 'crontab read failed');
     const stripped = stripAll(current.stdout || '');
+    const pathFile = join(state, 'cron-path');
     const lines = {
-      claude: `*/5 * * * * PATH=${quote(env.PATH || '')} CLAUDE_BIN=${quote(bins.claude)} ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
-      codex: `*/5 * * * * PATH=${quote(env.PATH || '')} CODEX_BIN=${quote(bins.codex)} PULSEKEEPER_CLI=codex ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
+      claude: `*/5 * * * * PULSEKEEPER_PATH_FILE=${quote(pathFile)} CLAUDE_BIN=${quote(bins.claude)} ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
+      codex: `*/5 * * * * PULSEKEEPER_PATH_FILE=${quote(pathFile)} CODEX_BIN=${quote(bins.codex)} PULSEKEEPER_CLI=codex ${quote(node)} ${quote(script)} ping >/dev/null 2>>${quote(logFile)}`,
     };
     const blocks = names.filter((name) => bins[name]).map((name) => `${markerFor(name)}\n${lines[name]}\n${endFor(name)}`);
     if (action === 'check') {
@@ -233,6 +236,7 @@ function scheduler(action) {
     const next = action === 'remove' ? `${stripped}\n` : `${stripped}${stripped ? '\n' : ''}${blocks.join('\n')}\n`;
     if (dryRun) return console.log(next.trimEnd());
     mkdirSync(state, { recursive: true });
+    if (action === 'install') writeFileSync(pathFile, env.PATH || '');
     const result = run('crontab', ['-'], { input: next }); if (result.status) die(result.stderr.trim() || 'crontab update failed');
   } else if (platform === 'darwin') {
     const plists = {};

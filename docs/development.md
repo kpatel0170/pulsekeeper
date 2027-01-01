@@ -79,6 +79,7 @@ flowchart TD
 - State and work directories: `PULSEKEEPER_STATE_DIR`, `PULSEKEEPER_WORK_DIR`.
 - Timing: `PULSEKEEPER_INTERVAL_SECONDS`, `PULSEKEEPER_RETRY_SECONDS`, `PULSEKEEPER_TIMEOUT_SECONDS`, `PULSEKEEPER_NOW_EPOCH`.
 - Platform: `PULSEKEEPER_PLATFORM`.
+- Saved `PATH`: `PULSEKEEPER_PATH_FILE`, set by the Linux cron line. Cron rejects long commands, so `install` writes `PATH` to `cron-path` in the state folder and `ping` reads it.
 - CLI paths and selection: `CLAUDE_BIN`, `CODEX_BIN`, `PULSEKEEPER_CLI`.
 - XDG directories: `XDG_STATE_HOME`, `XDG_DATA_HOME`.
 
@@ -136,7 +137,7 @@ On pull requests, CI runs the script syntax check and tests on Linux. macOS runs
 
 ## Version and release
 
-The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Maintainers publish to npm with `npm publish`.
+The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Maintainers publish to npm with `npm publish`. When you release, remove the "not on npm yet" notes in `README.md`, `INSTALL.md` and the skill, and point the pinned documentation links in `README.md` at the new tag.
 
 ## Design rules
 
@@ -150,4 +151,4 @@ The script has `const version`, and `package.json` has `version`. The test suite
 
 - `install.sh` is not run in CI.
 - macOS and Windows are only partly covered by CI.
-- The Codex model name `gpt-6-luna` was verified in the installed Codex package but not by a live run.
+- The Codex model name `gpt-6-luna` has had one successful live run, not with a direct ChatGPT sign-in.
