@@ -30,6 +30,8 @@ Everything below this line was written by AI agents, not a human. If you can, ha
 
 ## Install
 
+> The daily restart described here is not on npm yet (latest release: 1.0.1). Until the next release, use the [curl installer](#other-ways-to-install), and run it again to change the time.
+
 ### Let your AI assistant do it
 
 **This schedules real CLI runs and uses real usage.** Open Claude Code or Codex CLI on this computer and paste this:
@@ -107,7 +109,7 @@ Run `npx pulsekeeper@latest <command>`, or `pulsekeeper <command>` after a globa
 | `check` | Shows whether the schedule is installed. Add `--dry-run` to preview. |
 | `reset [--start TIME] [--cli claude\|codex]` | Sets the next run for one CLI. Defaults: `now` and `claude`. |
 | `remove` | Removes the schedule and keeps your state and logs. Add `--dry-run` to preview. |
-| `ping [--cli claude\|codex]` | Runs one ping now. It uses quota. |
+| `ping [--cli claude\|codex]` | Runs a ping if one is due. A ping uses quota. |
 | `triage` | Prints a report to share when something fails. |
 | `--version` | Prints the version. |
 

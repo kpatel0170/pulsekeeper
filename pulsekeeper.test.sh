@@ -160,7 +160,6 @@ PATH="$fixture:$PATH" CLAUDE_BIN="$fixture/claude" CODEX_BIN="$fixture/codex" \
 [[ $(<"$state_dir/next-run.codex.epoch") -eq 117000 ]]
 grep -q 'BEGIN pulsekeeper$' "$fixture/crontab.out"
 grep -q 'BEGIN pulsekeeper-codex' "$fixture/crontab.out"
-grep -q "PATH=" "$fixture/crontab.out"
 PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$state_dir" CLAUDE_BIN="$fixture/claude" CODEX_BIN="$fixture/codex" PATH="$fixture:$PATH" node "$runner" check >/dev/null
 PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$state_dir" PATH="$fixture:$PATH" node "$runner" remove >/dev/null
 
@@ -184,6 +183,25 @@ cp "$fixture/crontab" "$fixture/nocli-path/crontab"
 PULSEKEEPER_PLATFORM=linux PULSEKEEPER_STATE_DIR="$fixture/remove-none" PATH="$fixture/nocli-path:$bash_dir" "$node_bin" "$runner" remove >/dev/null
 PULSEKEEPER_PLATFORM=darwin PULSEKEEPER_STATE_DIR="$fixture/remove-none" PATH="$bash_dir" "$node_bin" "$runner" remove --dry-run | grep -q 'pulsekeeper-codex'
 PULSEKEEPER_PLATFORM=win32 PULSEKEEPER_STATE_DIR="$fixture/remove-none" PATH="$bash_dir" "$node_bin" "$runner" remove --dry-run | grep -q 'pulsekeeper-codex'
+
+# A long PATH must not make the cron line too long, and the scheduled ping must still get all of it.
+long_home=$fixture/long-home
+mkdir -p "$long_home"
+cat >"$long_home/claude" <<'EOF'
+#!/bin/sh
+if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
+printf '%s' "$PATH" >"$HOME/seen-path"
+echo ok
+EOF
+chmod +x "$long_home/claude"
+long_path=$fixture:$PATH
+for i in $(seq 100); do long_path+=:/nonexistent/tool-$i/bin; done
+env -u XDG_STATE_HOME -u PULSEKEEPER_STATE_DIR -u CLAUDE_WINDOW_STATE_DIR HOME="$long_home" PATH="$long_path" \
+  PULSEKEEPER_PLATFORM=linux CLAUDE_BIN="$long_home/claude" "$node_bin" "$runner" install --start now >/dev/null
+[[ -z $(awk 'length > 999' "$fixture/crontab.out") ]]
+cron_command=$(grep -A1 '^# BEGIN pulsekeeper$' "$fixture/crontab.out" | tail -1 | cut -d' ' -f6-)
+env -i HOME="$long_home" PATH=/usr/bin:/bin /bin/sh -c "$cron_command"
+[[ $(<"$long_home/seen-path") == "$long_path" ]]
 
 # A failed crontab read must not be treated as an empty crontab and written back.
 mkdir -p "$fixture/crontab-fail"

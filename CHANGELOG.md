@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- On Linux, `install` no longer fails with `command too long` when your `PATH` is long.
 - The schedule restarts at your start time each day, so pings no longer drift later. Run `install --start HH:MM` again to update an existing install.
 - A ping missed during sleep counts the next run from when it really ran. It is skipped if its window would cover the start time.
 - The README explains how to pick a start time, and that weekly limits still apply.

@@ -17,7 +17,7 @@ This skill sets up and maintains Pulse Keeper on the person's own machine. Pulse
    - Claude: `claude auth status --json`, then read the `loggedIn` field.
    - Codex: `codex login status`. Exit code 0 means signed in.
 
-4. **Install.** `npx pulsekeeper@latest` needs the package to be published. Until then, use `npx --yes --package <tarball> pulsekeeper` in its place.
+4. **Install.** The daily restart is not on npm yet (latest release: 1.0.1). Until the next release, use the curl installer in the README instead of the `npx` install below, and run it again to change the time.
 
    Ask the person for the start time. Never pick one. `<time>` is `now`, a 24-hour local `HH:MM`, or a future ISO timestamp. If they are unsure, suggest work start time plus hours until they usually hit the limit, minus 5. Then run:
 
@@ -55,7 +55,7 @@ The log file is `cron.log`.
 | `executable not found` | Install the CLI, or pass `--claude /full/path` or `--codex /full/path`. |
 | Log shows `missing ok marker` | The CLI exited 0 without printing `ok`. Check the CLI version and sign-in, then run `triage`. |
 | Log shows a sign-in or token error after install | The person signs in again with the same command. You never refresh or store logins. |
-| Machine was asleep | The missed run happens at the next check after wake. This is expected. |
+| Machine was asleep | The missed run happens at the next check after wake, unless its window would cover the start time; then it waits for the start time. This is expected. |
 
 ## Rules
 
