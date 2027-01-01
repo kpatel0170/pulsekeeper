@@ -137,7 +137,7 @@ On pull requests, CI runs the script syntax check and tests on Linux. macOS runs
 
 ## Version and release
 
-The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Maintainers publish to npm with `npm publish`. When you release, remove the "not on npm yet" notes in `README.md`, `INSTALL.md` and the skill, and point the pinned documentation links in `README.md` at the new tag.
+The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Maintainers publish to npm with `npm publish`. Before publishing, point the pinned documentation links in `README.md` at the new tag, and push that tag.
 
 ## Design rules
 
