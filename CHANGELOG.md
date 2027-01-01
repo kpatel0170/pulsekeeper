@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- The schedule restarts at your start time each day, so pings no longer drift later. Run `reset --start HH:MM` once to set it on an existing install.
+- The schedule restarts at your start time each day, so pings no longer drift later. Run `install --start HH:MM` again to update an existing install.
+- A ping missed during sleep counts the next run from when it really ran. It is skipped if its window would cover the start time.
+- The README explains how to pick a start time, and that weekly limits still apply.
 
 ## [1.0.1] - 2026-12-25
 

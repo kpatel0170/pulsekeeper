@@ -19,7 +19,7 @@ This skill sets up and maintains Pulse Keeper on the person's own machine. Pulse
 
 4. **Install.** `npx pulsekeeper@latest` needs the package to be published. Until then, use `npx --yes --package <tarball> pulsekeeper` in its place.
 
-   Ask the person for the start time. Never pick one. `<time>` is `now`, a 24-hour local `HH:MM`, or a future ISO timestamp. Then run:
+   Ask the person for the start time. Never pick one. `<time>` is `now`, a 24-hour local `HH:MM`, or a future ISO timestamp. If they are unsure, suggest work start time plus hours until they usually hit the limit, minus 5. Then run:
 
    ```
    npx pulsekeeper@latest install --start <time>
@@ -34,7 +34,7 @@ This skill sets up and maintains Pulse Keeper on the person's own machine. Pulse
    npx pulsekeeper@latest reset --start HH:MM --cli claude
    ```
 
-   Use `--cli codex` for Codex. The next run is that time, then every 5 hours and 5 minutes. The defaults are `--start now` and `--cli claude`. Warn the person that `reset` with no `--start` means `now`, so the next check (within 5 minutes) sends a prompt that uses quota. Ask before running it that way.
+   Use `--cli codex` for Codex. The next run is that time, then every 5 hours and 5 minutes, restarting at that time each day. The defaults are `--start now` and `--cli claude`. Warn the person that `reset` with no `--start` means `now`, so the next check (within 5 minutes) sends a prompt that uses quota. Ask before running it that way.
 
 6. **Stop.** Run `npx pulsekeeper@latest remove`. State and logs are kept. Running `install` again starts it. Add `--dry-run` to preview.
 

@@ -83,13 +83,14 @@ const failuresFile = (name) => join(state, name === 'codex' ? 'failures.codex' :
 // The local HH:MM the cadence restarts at each day.
 const startFile = (name) => join(state, name === 'codex' ? 'start-time.codex' : 'start-time');
 
-// A run that would still have its window open at the start time waits for the start time instead.
+// A run whose window would still be open at the daily start time waits for the start time instead.
 function holdForStart(next, now, interval) {
   if (!existsSync(startFile(cli))) return next;
   const [hour, minute] = readFileSync(startFile(cli), 'utf8').trim().split(':').map(Number);
   const start = new Date(now * 1000);
   start.setHours(hour, minute, 0, 0);
-  if (start.getTime() <= now * 1000) start.setDate(start.getDate() + 1);
+  // Set the time again after changing the day, so today's clock change cannot carry into tomorrow.
+  if (start.getTime() <= now * 1000) { start.setDate(start.getDate() + 1); start.setHours(hour, minute, 0, 0); }
   const at = Math.floor(start.getTime() / 1000);
   return next + interval > at ? at : next;
 }
@@ -127,7 +128,8 @@ function reset(start = 'now', name = cli) {
     rmSync(failuresFile(name), { force: true });
   }
   finally { rmSync(lock, { recursive: true, force: true }); }
-  console.log(`Pulse Keeper ${name} schedule reset: ${new Date(next * 1000).toISOString()}; then every 5h5m, restarting at the start time each day`);
+  const daily = existsSync(startFile(name)) ? `, restarting daily at ${readFileSync(startFile(name), 'utf8').trim()}` : '';
+  console.log(`Pulse Keeper ${name} schedule reset: ${new Date(next * 1000).toISOString()}; then every 5h5m${daily}`);
 }
 
 function ping() {
@@ -151,10 +153,20 @@ function ping() {
     let next = Number(readFileSync(stateFile, 'utf8').trim());
     if (!Number.isSafeInteger(next) || next < 0) die(`invalid state file: ${stateFile}`);
     if (now < next) return;
+    // Count from this run's minute, so a few seconds of scheduler delay cannot push the next run back a check.
+    const minute = now - (now % 60);
+    // A run more than one check late (sleep, power off) must not open a window across the start time.
+    if (now - next > 300) {
+      const held = holdForStart(minute, now, interval);
+      if (held !== minute) {
+        writeFileSync(stateFile, `${held}\n`);
+        return log(`skipped late run to keep the start time; next epoch ${held}`);
+      }
+    }
     const result = runPing(bin, timeout);
     const counter = failuresFile(cli);
     if (result.ok) {
-      while (next <= now) next += interval;
+      next = minute + interval;
       rmSync(counter, { force: true });
     } else {
       const failures = (existsSync(counter) ? Number(readFileSync(counter, 'utf8')) || 0 : 0) + 1;
@@ -291,7 +303,7 @@ function triage() {
 }
 
 if (args.includes('--version')) console.log(`pulsekeeper ${version}`);
-else if (args.includes('-h') || args.includes('--help')) console.log(`Pulse Keeper keeps Claude Code and Codex CLI active with a safe, non-persistent prompt.\n\nUsage: node pulsekeeper install --start TIME [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper check [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper reset [--start TIME] [--cli claude|codex]\n       node pulsekeeper remove [--dry-run]\n       node pulsekeeper ping [--cli claude|codex]\n       node pulsekeeper triage\n\nTIME is now, local HH:MM, or an ISO timestamp. Each selected CLI runs every 5h5m and restarts at TIME each day.\nThe scheduler checks every 5 minutes; failures retry with backoff and are logged.\nExecutables can also be set with CLAUDE_BIN and CODEX_BIN.`);
+else if (args.includes('-h') || args.includes('--help')) console.log(`Pulse Keeper keeps Claude Code and Codex CLI active with a safe, non-persistent prompt.\n\nUsage: node pulsekeeper install --start TIME [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper check [--claude PATH] [--codex PATH] [--dry-run]\n       node pulsekeeper reset [--start TIME] [--cli claude|codex]\n       node pulsekeeper remove [--dry-run]\n       node pulsekeeper ping [--cli claude|codex]\n       node pulsekeeper triage\n\nTIME is now, local HH:MM, or an ISO timestamp. Each selected CLI runs every 5h5m. An HH:MM or ISO TIME is also the daily restart time; now is not.\nThe scheduler checks every 5 minutes; failures retry with backoff and are logged.\nExecutables can also be set with CLAUDE_BIN and CODEX_BIN.`);
 else if (command === 'ping') ping();
 else if (command === 'triage') triage();
 else if (command === 'reset') reset(value('--start') || env.CLAUDE_WINDOW_START || 'now');
