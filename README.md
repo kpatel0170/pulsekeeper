@@ -103,7 +103,7 @@ Run `npx pulsekeeper@latest <command>`, or `pulsekeeper <command>` after a globa
 
 | Command | What it does |
 | --- | --- |
-| `install --start TIME` | Creates the schedule. Add `--dry-run` to preview. |
+| `install --start TIME` | Creates the schedule. Add `--claude-start TIME` or `--codex-start TIME` to give one CLI its own time, or `--dry-run` to preview. |
 | `check` | Shows whether the schedule is installed. Add `--dry-run` to preview. |
 | `reset [--start TIME] [--cli claude\|codex]` | Sets the next run for one CLI. Defaults: `now` and `claude`. |
 | `remove` | Removes the schedule and keeps your state and logs. Add `--dry-run` to preview. |

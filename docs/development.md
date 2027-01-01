@@ -138,7 +138,9 @@ On pull requests, CI runs the script syntax check and tests on Linux. macOS runs
 
 ## Version and release
 
-The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Point the pinned documentation links in `README.md` at the new tag. After the change is on `main`, push a `vX.Y.Z` tag there: `.github/workflows/release.yml` runs the tests and publishes to npm through trusted publishing, with no stored token.
+The script has `const version`, and `package.json` has `version`. The test suite fails if they differ, so bump both together. Update `CHANGELOG.md`. Point the pinned documentation links in `README.md` at the new tag. After the change is on `main`, push a `vX.Y.Z` tag there: `.github/workflows/release.yml` runs the tests and publishes to npm through trusted publishing, with no stored token. A new version can take a few minutes to appear on npm.
+
+Trusted publishing is set on the npm package's access page: GitHub Actions, user `kpatel0170`, repository `pulsekeeper`, workflow `release.yml`, no environment, with `npm publish` allowed. If the publish step fails with `E404`, check those settings, then rerun the failed job.
 
 ## Design rules
 
@@ -152,4 +154,4 @@ The script has `const version`, and `package.json` has `version`. The test suite
 
 - `install.sh` is not run in CI.
 - macOS and Windows are only partly covered by CI.
-- The Codex model name `gpt-6-luna` has had one successful live run, not with a direct ChatGPT sign-in.
+- The Codex model name `gpt-6-luna` has only been run live through a proxy, not with a direct ChatGPT sign-in.

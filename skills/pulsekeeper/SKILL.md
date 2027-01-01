@@ -28,13 +28,15 @@ This skill sets up and maintains Pulse Keeper on the person's own machine. Pulse
 
    Add `--dry-run` to `install` to preview without changing anything.
 
+   To update an existing install, run `install` again with the person's start time. If their Codex plan has no five-hour limit (ChatGPT Pro, Business Premium), do not schedule it: pass only `--claude PATH`, and run `remove` first if Codex is already scheduled.
+
 5. **Change the time.** Run:
 
    ```
    npx pulsekeeper@latest reset --start HH:MM --cli claude
    ```
 
-   Use `--cli codex` for Codex. The next run is that time, then every 5 hours and 5 minutes, restarting at that time each day. The defaults are `--start now` and `--cli claude`. Warn the person that `reset` with no `--start` means `now`, so the next check (within 5 minutes) sends a prompt that uses quota. Ask before running it that way.
+   Use `--cli codex` for Codex. The next run is that time, then every 5 hours and 5 minutes, restarting at that time each day. The defaults are `--start now` and `--cli claude`. Warn the person that `--start now`, or no `--start`, makes the next check (within 5 minutes) send a prompt that uses quota. Ask before running it that way.
 
 6. **Stop.** Run `npx pulsekeeper@latest remove`. State and logs are kept. Running `install` again starts it. Add `--dry-run` to preview.
 
@@ -61,7 +63,7 @@ The log file is `cron.log`.
 
 - Never sign in for the person.
 - Never read, print, copy, or store credentials or tokens.
-- Ask before any command that uses quota: `ping`, or `reset` with no `--start`.
+- Ask before any command that uses quota: `ping`, or `reset` with `--start now` or no `--start`.
 - Never claim setup worked unless `check` passed.
 - Never pick the start time for the person.
 - Do not post `triage` output anywhere.
