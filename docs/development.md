@@ -24,7 +24,7 @@ Pulse Keeper keeps Claude Code and Codex CLI subscription windows active with sc
 - `reset()` sets a CLI's next run and clears its failure count.
 - `scheduler(action)` manages schedules, with one branch each for Linux cron, macOS launchd, and Windows Task Scheduler.
 - `signedIn()` checks CLI login status.
-- `problemsFor()` lists why an installed macOS or Linux schedule is not working, for `check`.
+- `problemsFor()` lists why an installed schedule is not working, for `check`.
 - `triage()` prints diagnostic information.
 - `log()` appends to `cron.log`. When the file exceeds 1 MB, it keeps the newest 200 kB before appending.
 
