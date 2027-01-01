@@ -35,6 +35,9 @@ run_cli() {
 }
 
 PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_NOW_EPOCH=17999 node "$runner" reset --start 1970-01-01T05:00:00Z
+[[ -f $state_dir/start-time ]]
+# The checks below are about the plain cadence, without a daily start time.
+rm "$state_dir/start-time"
 run_cli claude 17999
 [[ ! -e $call_log.claude ]]
 [[ $(<"$state_dir/next-run.epoch") -eq 18000 ]]
@@ -68,12 +71,28 @@ PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_NOW_EPOCH=95000 node "$runner" re
 [[ ! -e $state_dir/failures ]]
 
 PULSEKEEPER_STATE_DIR="$state_dir" PULSEKEEPER_NOW_EPOCH=17999 node "$runner" reset --start 1970-01-01T05:00:00Z --cli codex
+rm "$state_dir/start-time.codex"
 run_cli codex 18000
 [[ $(<"$state_dir/next-run.codex.epoch") -eq 36300 ]]
 grep -q -- 'gpt-6-luna' "$call_log.codex"
 grep -q -- '--skip-git-repo-check' "$call_log.codex"
 [[ $(<"$state_dir/next-run.epoch") -eq 95000 ]]
 CLAUDE_BIN="$fixture/claude" PULSEKEEPER_STATE_DIR="$state_dir" node "$runner" triage | grep -q 'consecutive failures: 0'
+
+# The cadence restarts at the start time each day instead of drifting later.
+daily=$fixture/daily
+daily_cli() {
+  env TZ=UTC CLAUDE_BIN="$fixture/claude" PULSEKEEPER_CLI=claude PULSEKEEPER_TEST_CALL_LOG="$fixture/daily-calls" \
+    PULSEKEEPER_STATE_DIR="$daily" PULSEKEEPER_WORK_DIR="$fixture/work" PULSEKEEPER_TIMEOUT_SECONDS=0 \
+    PULSEKEEPER_NOW_EPOCH="$1" node "$runner" "${@:2}"
+}
+daily_cli 18000 reset --start 06:00 >/dev/null
+for epoch in 21600 39900 58200 76500; do daily_cli "$epoch" ping >/dev/null; done
+[[ $(<"$daily/next-run.epoch") -eq 108000 ]] # 06:00 on day two, not 02:20
+daily_cli 90000 reset >/dev/null
+[[ $(<"$daily/start-time") == 06:00 ]]
+daily_cli 90000 ping >/dev/null
+[[ $(<"$daily/next-run.epoch") -eq 108000 ]]
 
 # Keep Linux scheduler integration isolated from the host crontab.
 cat >"$fixture/crontab" <<'EOF'

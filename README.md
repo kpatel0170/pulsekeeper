@@ -50,7 +50,7 @@ The assistant explains the schedule, asks before it changes anything, and instal
    npx pulsekeeper@latest install --start 06:00
    ```
 
-   The `--start` time is the first run. Later runs follow every 5 hours and 5 minutes. Use `06:00` (24-hour clock), `now`, or a full date like `2027-01-15T06:00`. `npx pulsekeeper@latest` runs the tool without a separate install.
+   The `--start` time is the first run. Later runs follow every 5 hours and 5 minutes, and the schedule restarts at that time each day, so the last gap before it is longer. With `now`, there is no daily start time. Use `06:00` (24-hour clock), `now`, or a full date like `2027-01-15T06:00`. `npx pulsekeeper@latest` runs the tool without a separate install.
 
 4. **Check that it worked:**
 
@@ -74,7 +74,7 @@ If a CLI is installed somewhere unusual, add `--claude /full/path/to/claude` or 
 Pulse Keeper runs in the background, so you rarely need to do anything. These commands cover the few things you might change.
 
 - **See if it is running.** Run `npx pulsekeeper@latest check`.
-- **Change the time.** Run `npx pulsekeeper@latest reset --start 08:00 --cli claude`. The next run happens at 08:00, then every 5 hours and 5 minutes. Use `--cli codex` for Codex CLI. If the time has already passed today, the run happens tomorrow.
+- **Change the time.** Run `npx pulsekeeper@latest reset --start 08:00 --cli claude`. The next run happens at 08:00, then every 5 hours and 5 minutes, restarting at 08:00 each day. Use `--cli codex` for Codex CLI. If the time has already passed today, the run happens tomorrow.
 - **Run it now.** Run `npx pulsekeeper@latest reset --start now --cli claude`. Without `--start`, `reset` also means `now`, so the next check (within 5 minutes) sends a prompt. That uses quota.
 - **Stop it.** Run `npx pulsekeeper@latest remove`. Your state and logs stay on your computer. Run `install` again to start it back up.
 

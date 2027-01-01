@@ -26,7 +26,7 @@ Pulse Keeper keeps Claude Code and Codex CLI subscription windows active with sc
 - `triage()` prints diagnostic information.
 - `log()` appends to `cron.log`. When the file exceeds 1 MB, it keeps the newest 200 kB before appending.
 
-The script uses a lock directory for each CLI to prevent overlapping state updates. It stores next-run times in `next-run.epoch` and `next-run.codex.epoch`, and failure counters in `failures` and `failures.codex`. Commands are dispatched at the bottom of the file.
+The script uses a lock directory for each CLI to prevent overlapping state updates. It stores next-run times in `next-run.epoch` and `next-run.codex.epoch`, failure counters in `failures` and `failures.codex`, and the daily start time in `start-time` and `start-time.codex`. A run that would still have its window open at the start time waits for the start time. Commands are dispatched at the bottom of the file.
 
 This diagram shows how the `command` value is routed to each handler.
 

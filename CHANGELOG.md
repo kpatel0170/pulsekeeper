@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The schedule restarts at your start time each day, so pings no longer drift later. Run `reset --start HH:MM` once to set it on an existing install.
+
 ## [1.0.1] - 2026-12-25
 
 - Use absolute links so the npm page shows the header image and links.
