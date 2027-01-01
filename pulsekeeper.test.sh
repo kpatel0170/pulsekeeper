@@ -253,7 +253,15 @@ output=$(health_cli 100600 check)
 echo 2 >"$health/failures"
 echo '2027-01-01T00:00:00.000Z pulsekeeper claude failed (1); retry epoch 5; OAuth token has expired' >"$health/cron.log"
 [[ $(health_cli 100000 check || true) == *'the last 2 ping(s) failed (OAuth token has expired)'* ]]
-rm "$health/failures" "$fixture/health-claude"
+rm "$health/failures"
+# A run that cannot read its schedule does not count as a run.
+echo junk >"$health/next-run.epoch"
+health_cli 103600 ping --claude "$fixture/health-claude" >/dev/null || true
+[[ $(health_cli 103600 check || true) == *'has not run for 60 minutes'* ]]
+# Older scheduled copies never record a run.
+rm "$health/last-run"
+[[ $(health_cli 100000 check || true) == *'no record of the schedule running'* ]]
+rm "$fixture/health-claude"
 [[ $(health_cli 100000 check || true) == *'health-claude no longer exists'* ]]
 
 # On macOS, a schedule file that launchd has not loaded is reported.

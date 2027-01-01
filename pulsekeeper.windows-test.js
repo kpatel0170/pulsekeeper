@@ -99,6 +99,14 @@ fs.rmSync(path.join(data, 'hang'));
 pulsekeeper('ping --claude C:\\missing\\claude.exe');
 assert.match(log(), /claude executable not found/);
 
+// A task made by 1.1.0 runs Node directly: check must find it and ask for a reinstall.
+const old = spawnSync('schtasks', ['/Create', '/F', '/TN', 'pulsekeeper', '/SC', 'MINUTE', '/MO', '5', '/TR',
+  `"${process.execPath}" "${stable}" ping --claude "${process.execPath}"`], { encoding: 'utf8' });
+assert.strictEqual(old.status, 0, old.stderr);
+ok('schtasks /Change /TN pulsekeeper /DISABLE');
+fs.rmSync(path.join(state, 'last-run'), { force: true });
+assert.match(pulsekeeper('check').output, /claude: there is no record of the schedule running/);
+
 assert.strictEqual(pulsekeeper('remove').status, 0);
 assert.notStrictEqual(sh('schtasks /Query /TN pulsekeeper').status, 0);
 assert.notStrictEqual(sh('schtasks /Query /TN pulsekeeper-codex').status, 0);

@@ -30,6 +30,8 @@ Everything below this line was written by AI agents, not a human. If you can, ha
 
 ## Install
 
+**Is this for you?** It needs the Claude Code or Codex command-line tool on this computer, signed in with your Claude or ChatGPT account. If you only use the chat apps, you do not have it yet. Claude chat and Claude Code [share one limit](https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan). ChatGPT's Instant text chats [do not count toward a limit](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits).
+
 ### Let your AI assistant do it
 
 **This schedules real CLI runs and uses real usage.** Open Claude Code or Codex CLI on this computer and paste this:

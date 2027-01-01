@@ -12,7 +12,7 @@ You need at least one of these installed and signed in. Install from [Claude Cod
 ## How to sign in
 
 1. Open your terminal. On macOS, open Terminal. On Windows, open Command Prompt. On Linux, open your usual terminal.
-2. Run the sign-in command from the table. A browser window opens. Sign in with your account.
+2. Run the sign-in command from the table. A browser window opens. Sign in with the same account as your Claude or ChatGPT plan.
 3. Run the check command from the table. It should say you are signed in.
 
 If the check says you are not signed in, run the sign-in command again.

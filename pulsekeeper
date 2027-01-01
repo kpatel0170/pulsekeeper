@@ -165,12 +165,11 @@ function ping() {
   if (![interval, retry, now, timeout].every(Number.isSafeInteger) || interval < 1 || retry < 1 || now < 0 || timeout < 0) die('invalid numeric configuration');
   // Linux installs keep PATH in a file, because cron rejects a command near 1000 characters.
   if (env.PULSEKEEPER_PATH_FILE) env.PATH = readFileSync(env.PULSEKEEPER_PATH_FILE, 'utf8');
-  mkdirSync(state, { recursive: true }); writeFileSync(lastRunFile(cli), `${now}\n`);
   // npm's shims call `node` by name, and the task's PATH may not include it.
   if (win) env.PATH = `${dirname(process.execPath)}${delimiter}${env.PATH || ''}`;
   const bin = binFor(cli);
   if (!bin) die(`${cli} executable not found; run install again, or set ${cli === 'codex' ? 'CODEX_BIN' : 'CLAUDE_BIN'}`);
-  mkdirSync(work, { recursive: true });
+  mkdirSync(state, { recursive: true }); mkdirSync(work, { recursive: true });
   const lock = join(state, lockName);
   try { mkdirSync(lock); } catch (error) {
     if (error.code !== 'EEXIST') throw error;
@@ -182,6 +181,8 @@ function ping() {
     if (!existsSync(stateFile)) die(`schedule not initialized; run ${script} reset --start HH:MM`);
     let next = Number(readFileSync(stateFile, 'utf8').trim());
     if (!Number.isSafeInteger(next) || next < 0) die(`invalid state file: ${stateFile}`);
+    // Recorded only once the schedule is readable, so `check` notices runs that cannot work.
+    writeFileSync(lastRunFile(cli), `${now}\n`);
     if (now < next) return;
     // Count from this run's minute, so a few seconds of scheduler delay cannot push the next run back a check.
     const minute = now - (now % 60);
@@ -235,7 +236,8 @@ function problemsFor(name, { node, bin, unloaded }) {
   }
   const lastRun = Number(read(lastRunFile(name)));
   const idle = Math.floor((clock() - lastRun) / 60);
-  if (lastRun && idle > 15) problems.push(`the schedule has not run for ${idle} minutes. If the computer just woke up, wait 5 minutes and check again.${platform === 'linux' ? ' Otherwise make sure cron is running.' : ''}`);
+  if (!lastRun) problems.push('there is no record of the schedule running, often because an older version set it up. Run install again.');
+  else if (idle > 15) problems.push(`the schedule has not run for ${idle} minutes. If the computer just woke up, wait 5 minutes and check again. Otherwise cron.log may say why.${platform === 'linux' ? ' Also make sure cron is running.' : ''}`);
   return problems;
 }
 
@@ -346,8 +348,11 @@ function scheduler(action) {
         // PowerShell, because schtasks garbles non-English folder names in its output.
         const task = run('powershell', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Export-ScheduledTask -TaskName '${taskFor(name)}' -ErrorAction Stop`]);
         if (task.status !== 0) continue;
-        const argv = (task.stdout.match(/<Arguments>(.*?)<\/Arguments>/s)?.[1] || '').replaceAll('&quot;', '"').replaceAll('&apos;', "'")
-          .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+        const field = (tag) => (task.stdout.match(new RegExp(`<${tag}>(.*?)</${tag}>`, 's'))?.[1] || '').replaceAll('&quot;', '"')
+          .replaceAll('&apos;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+        // Tasks from 1.1.0 and earlier run Node directly; newer ones run it through conhost.
+        const program = field('Command').replaceAll('"', '');
+        const argv = `${program === 'conhost.exe' ? '' : `"${program}" `}${field('Arguments')}`;
         const [taskNode, taskScript, bin] = [...argv.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
         if (taskScript === script) scheduled[name] = { node: taskNode, bin };
       }
